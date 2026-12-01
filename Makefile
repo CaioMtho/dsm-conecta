@@ -41,3 +41,5 @@ lint:
 	uv run ruff check .
 	cd apps/client && $(FLUTTER) analyze
 
+benchmark-load:
+	DATABASE_URL="postgresql://$$POSTGRES_USER:$$POSTGRES_PASSWORD@localhost:5432/$$POSTGRES_DB" python3 apps/simulator/benchmark.py
