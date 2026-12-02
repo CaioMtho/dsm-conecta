@@ -67,9 +67,17 @@ services:
     container_name: dsm_gateway
     restart: unless-stopped
     environment:
-      DATABASE_URL: postgresql://${POSTGRES_USER:-dsm_user}:${POSTGRES_PASSWORD:-dsm_password}@db:5432/${POSTGRES_DB:-dsm_conecta}
+      DATABASE_URL: ${DATABASE_URL:-postgresql://${POSTGRES_USER:-dsm_user}:${POSTGRES_PASSWORD:-dsm_password}@db:5432/${POSTGRES_DB:-dsm_conecta}}
       MQTT_BROKER_HOST: broker
       MQTT_BROKER_PORT: 1883
+      JWT_SECRET: ${JWT_SECRET:-dev-insecure-change-me-min-32-bytes}
+      JWT_ALGORITHM: ${JWT_ALGORITHM:-HS256}
+      JWT_ACCESS_TOKEN_EXPIRE_MINUTES: ${JWT_ACCESS_TOKEN_EXPIRE_MINUTES:-60}
+      ADMIN_INITIAL_EMAIL: ${ADMIN_INITIAL_EMAIL:-coordenacao@fatec.sp.gov.br}
+      ADMIN_INITIAL_PASSWORD: ${ADMIN_INITIAL_PASSWORD:-Admin@DSM2026}
+      ADMIN_INITIAL_NAME: ${ADMIN_INITIAL_NAME:-Coordenação DSM}
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:8080,http://localhost:3000,http://localhost}
+      REQUIRE_HTTPS_ADMIN: ${REQUIRE_HTTPS_ADMIN:-false}
     depends_on:
       db:
         condition: service_healthy
