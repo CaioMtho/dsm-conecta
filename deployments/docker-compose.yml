@@ -78,20 +78,21 @@ services:
       ADMIN_INITIAL_NAME: ${ADMIN_INITIAL_NAME:-Coordenação DSM}
       CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:8080,http://localhost:3000,http://localhost}
       REQUIRE_HTTPS_ADMIN: ${REQUIRE_HTTPS_ADMIN:-false}
+      ENVIRONMENT: ${ENVIRONMENT:-development}
     depends_on:
       db:
         condition: service_healthy
       broker:
         condition: service_healthy
     healthcheck:
-      test: ["CMD-SHELL", "python3 -c \"import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/', timeout=3)\""]
+      test: ["CMD-SHELL", "python3 -c \"import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)\""]
       interval: 5s
       timeout: 5s
       retries: 10
     deploy:
       resources:
         limits:
-          memory: 128M
+          memory: 256M
 
   ingestor:
     image: ghcr.io/${GITHUB_REPOSITORY:-caiomtho/dsm-conecta}/ingestor:latest

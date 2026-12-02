@@ -168,12 +168,28 @@ async def test_admin_users_crud_and_rbac(
         json={
             "email": "novo@fatec.sp.gov.br",
             "name": "Novo",
-            "password": "short",
+            "password": "abc123",
             "role": "editor",
         },
     )
     assert short_pass_resp.status_code == 422
     assert short_pass_resp.json()["error"]["code"] == "validation_error"
+    assert "abc123" not in short_pass_resp.text
+    assert "input" not in short_pass_resp.json()["error"]["details"][0]
+
+    invalid_query = await client.get(
+        "/api/v1/admin/users?limit=0&offset=-1", headers=coord_headers
+    )
+    assert invalid_query.status_code == 422
+    assert invalid_query.json()["error"]["code"] == "validation_error"
+
+    invalid_uuid = await client.patch(
+        "/api/v1/admin/users/not-a-uuid",
+        headers=coord_headers,
+        json={"name": "Teste"},
+    )
+    assert invalid_uuid.status_code == 422
+    assert invalid_uuid.json()["error"]["code"] == "validation_error"
 
     list_resp = await client.get(
         "/api/v1/admin/users?limit=10&offset=0", headers=coord_headers
@@ -238,16 +254,21 @@ async def test_admin_users_crud_and_rbac(
 
 
 async def test_require_https_admin_blocks_http_and_allows_forwarded_https(
-    auth_service, fake_pool
+    users_repo, fake_pool
 ):
-    await auth_service.ensure_initial_admin()
+    from gateway.services.auth_service import AuthService
+
     https_settings = GatewaySettings(
         jwt_secret="https-test-secret-key-with-more-than-32-bytes",
+        admin_initial_password="HardenedPassword@2026",
         require_https_admin=True,
     )
+    https_auth_service = AuthService(users_repo=users_repo, settings=https_settings)
+    await https_auth_service.ensure_initial_admin()
+
     app = create_app(settings=https_settings, init_db=False)
     app.state.db_pool = fake_pool
-    app.dependency_overrides[get_auth_service] = lambda: auth_service
+    app.dependency_overrides[get_auth_service] = lambda: https_auth_service
 
     transport = ASGITransport(app=app, raise_app_exceptions=False)
     async with AsyncClient(transport=transport, base_url="http://testserver") as ac:
@@ -264,6 +285,17 @@ async def test_require_https_admin_blocks_http_and_allows_forwarded_https(
         assert blocked_login.status_code == 403
         assert blocked_login.json()["error"]["code"] == "https_required"
 
+        spoofed_login = await ac.post(
+            "/api/v1/auth/login",
+            headers={"X-Forwarded-Proto": "https, http"},
+            json={
+                "email": https_settings.admin_initial_email,
+                "password": https_settings.admin_initial_password.get_secret_value(),
+            },
+        )
+        assert spoofed_login.status_code == 403
+        assert spoofed_login.json()["error"]["code"] == "https_required"
+
         blocked_admin = await ac.get("/api/v1/admin/users")
         assert blocked_admin.status_code == 403
         assert blocked_admin.json()["error"]["code"] == "https_required"
@@ -279,7 +311,9 @@ async def test_require_https_admin_blocks_http_and_allows_forwarded_https(
         assert allowed_login.status_code == 200
 
 
-async def test_unknown_route_and_internal_error_use_standard_envelope(seeded_app):
+async def test_unknown_route_method_not_allowed_malformed_json_and_internal_error(
+    seeded_app,
+):
     @seeded_app.get("/_boom")
     async def boom():
         raise RuntimeError("sensitive internal stacktrace detail")
@@ -289,6 +323,20 @@ async def test_unknown_route_and_internal_error_use_standard_envelope(seeded_app
         not_found = await ac.get("/api/v1/does-not-exist")
         assert not_found.status_code == 404
         assert not_found.json()["error"]["code"] == "resource_not_found"
+        assert not_found.json()["error"]["message"] == "Recurso não encontrado."
+
+        wrong_method = await ac.delete("/api/v1/auth/login")
+        assert wrong_method.status_code == 405
+        assert wrong_method.json()["error"]["code"] == "method_not_allowed"
+        assert wrong_method.json()["error"]["message"] == "Método HTTP não permitido."
+
+        bad_json = await ac.post(
+            "/api/v1/auth/login",
+            content="{invalid-json",
+            headers={"Content-Type": "application/json"},
+        )
+        assert bad_json.status_code == 422
+        assert bad_json.json()["error"]["code"] == "validation_error"
 
         server_err = await ac.get("/_boom")
         assert server_err.status_code == 500
@@ -328,6 +376,7 @@ async def test_openapi_schema_docs_and_cors(client: AsyncClient):
     assert {"HTTPBearer": []} in spec["paths"]["/api/v1/admin/users"]["get"]["security"]
 
     schemas = spec["components"]["schemas"]
+    assert "HTTPValidationError" not in schemas
     for schema_name in (
         "LoginRequest",
         "TokenResponse",
@@ -386,8 +435,13 @@ async def test_lifespan_initializes_pool_seeds_admin_and_runs_hooks(
     async def on_shutdown(application):
         events.append("hook_stop")
 
+    async def failing_shutdown(application):
+        events.append("hook_fail")
+        raise RuntimeError("falha no shutdown")
+
     app.state.startup_hooks.append(on_startup)
     app.state.shutdown_hooks.append(on_shutdown)
+    app.state.shutdown_hooks.append(failing_shutdown)
 
     async with app.router.lifespan_context(app):
         assert app.state.db_pool is fake_pool
@@ -396,6 +450,7 @@ async def test_lifespan_initializes_pool_seeds_admin_and_runs_hooks(
         "create_pool:2:10",
         "seed",
         "hook_start",
+        "hook_fail",
         "hook_stop",
         "close_pool",
     ]

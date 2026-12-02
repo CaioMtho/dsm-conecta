@@ -22,12 +22,12 @@ from starlette.requests import Request
 def _make_request(
     *,
     scheme: str = "http",
-    headers: dict[str, str] | None = None,
+    headers: dict[str, str] | list[tuple[str, str]] | None = None,
     state_attrs: dict | None = None,
 ) -> Request:
+    items = headers.items() if isinstance(headers, dict) else (headers or [])
     raw_headers = [
-        (k.lower().encode("latin-1"), v.encode("latin-1"))
-        for k, v in (headers or {}).items()
+        (k.lower().encode("latin-1"), v.encode("latin-1")) for k, v in items
     ]
     app_state = SimpleNamespace(**(state_attrs or {}))
     scope = {
@@ -42,31 +42,48 @@ def _make_request(
     return Request(scope)
 
 
+def _hardened_https_settings() -> GatewaySettings:
+    return GatewaySettings(
+        require_https_admin=True,
+        jwt_secret="hardened-jwt-secret-key-with-at-least-32-chars",
+        admin_initial_password="HardenedPassword@2026",
+    )
+
+
 def test_enforce_https_admin_allows_http_when_disabled(test_settings: GatewaySettings):
     req = _make_request(scheme="http")
     enforce_https_admin(req, settings=test_settings)
 
 
-def test_enforce_https_admin_blocks_http_when_enabled():
-    settings = GatewaySettings(require_https_admin=True)
-    req = _make_request(scheme="http")
+def test_enforce_https_admin_blocks_http_and_spoofed_forwarded_proto():
+    settings = _hardened_https_settings()
 
-    with pytest.raises(AppError) as exc_info:
-        enforce_https_admin(req, settings=settings)
-
-    assert exc_info.value.status_code == 403
-    assert exc_info.value.code == "https_required"
+    for req in (
+        _make_request(scheme="http"),
+        _make_request(scheme="http", headers={"X-Forwarded-Proto": "https, http"}),
+        _make_request(
+            scheme="http",
+            headers=[
+                ("X-Forwarded-Proto", "https"),
+                ("X-Forwarded-Proto", "http"),
+            ],
+        ),
+    ):
+        with pytest.raises(AppError) as exc_info:
+            enforce_https_admin(req, settings=settings)
+        assert exc_info.value.status_code == 403
+        assert exc_info.value.code == "https_required"
 
 
 def test_enforce_https_admin_allows_forwarded_https_or_https_scheme():
-    settings = GatewaySettings(require_https_admin=True)
+    settings = _hardened_https_settings()
 
     enforce_https_admin(
         _make_request(scheme="http", headers={"X-Forwarded-Proto": "https"}),
         settings=settings,
     )
     enforce_https_admin(
-        _make_request(scheme="http", headers={"X-Forwarded-Proto": "https, http"}),
+        _make_request(scheme="http", headers={"X-Forwarded-Proto": "http, https"}),
         settings=settings,
     )
     enforce_https_admin(_make_request(scheme="https"), settings=settings)

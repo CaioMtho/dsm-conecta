@@ -76,6 +76,7 @@ async def read_current_user(current_user: CurrentUserDep) -> AdminUserOut:
             "model": ErrorResponse,
             "description": "Permissões insuficientes ou HTTPS obrigatório.",
         },
+        422: {"model": ErrorResponse, "description": "Erro de validação."},
     },
     summary="Listar usuários administrativos (somente coordenador)",
 )

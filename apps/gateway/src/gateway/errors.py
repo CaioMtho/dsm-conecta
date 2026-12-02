@@ -22,6 +22,9 @@ _STATUS_TO_CODE: dict[int, tuple[str, str]] = {
     503: ("service_unavailable", "Serviço temporariamente indisponível."),
 }
 
+_STARLETTE_DEFAULT_MESSAGES = frozenset({"Not Found", "Method Not Allowed"})
+_SENSITIVE_FIELD_NAMES = frozenset({"password", "jwt_secret", "admin_initial_password"})
+
 
 class AppError(Exception):
     def __init__(
@@ -62,6 +65,18 @@ def error_response(
     )
 
 
+def _sanitize_validation_errors(errors: Any) -> list[dict[str, Any]]:
+    encoded: list[dict[str, Any]] = jsonable_encoder(errors)
+    sanitized: list[dict[str, Any]] = []
+    for item in encoded:
+        entry = dict(item)
+        loc = entry.get("loc") or ()
+        if any(str(part).lower() in _SENSITIVE_FIELD_NAMES for part in loc):
+            entry.pop("input", None)
+        sanitized.append(entry)
+    return sanitized
+
+
 def register_exception_handlers(app: FastAPI) -> None:
     @app.exception_handler(AppError)
     async def handle_app_error(_request: Request, exc: AppError) -> JSONResponse:
@@ -81,7 +96,7 @@ def register_exception_handlers(app: FastAPI) -> None:
             status_code=422,
             code="validation_error",
             message="Erro de validação nos dados enviados.",
-            details=jsonable_encoder(exc.errors()),
+            details=_sanitize_validation_errors(exc.errors()),
         )
 
     @app.exception_handler(StarletteHTTPException)
@@ -92,11 +107,14 @@ def register_exception_handlers(app: FastAPI) -> None:
             exc.status_code,
             ("http_error", "Erro ao processar a requisição."),
         )
-        message = (
-            exc.detail
-            if isinstance(exc.detail, str) and exc.status_code != 404
-            else default_message
-        )
+        if (
+            isinstance(exc.detail, str)
+            and exc.detail
+            and exc.detail not in _STARLETTE_DEFAULT_MESSAGES
+        ):
+            message = exc.detail
+        else:
+            message = default_message
         return error_response(
             status_code=exc.status_code,
             code=code,

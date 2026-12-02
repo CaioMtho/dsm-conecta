@@ -63,10 +63,16 @@ def enforce_https_admin(
     if not settings.require_https_admin:
         return
 
-    forwarded_proto = request.headers.get("x-forwarded-proto", "")
-    first_proto = forwarded_proto.split(",")[0].strip().lower() if forwarded_proto else ""
+    forwarded_headers = request.headers.getlist("x-forwarded-proto")
+    last_proto = ""
+    if forwarded_headers:
+        raw_last = forwarded_headers[-1]
+        parts = [p.strip().lower() for p in raw_last.split(",") if p.strip()]
+        if parts:
+            last_proto = parts[-1]
+
     scheme = (request.url.scheme or str(request.scope.get("scheme", ""))).lower()
-    if first_proto == "https" or (not first_proto and scheme == "https"):
+    if last_proto == "https" or (not last_proto and scheme == "https"):
         return
 
     raise AppError(

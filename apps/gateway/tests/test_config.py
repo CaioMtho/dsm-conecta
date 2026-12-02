@@ -109,12 +109,62 @@ def test_settings_reject_invalid_database_url():
         GatewaySettings(database_url="mysql://user:pass@db:3306/dsm")
 
 
+def test_settings_reject_whitespace_secrets_name_and_cors_wildcard():
+    with pytest.raises(ValidationError):
+        GatewaySettings(jwt_secret=" " * 40)
+
+    with pytest.raises(ValidationError):
+        GatewaySettings(admin_initial_password=" " * 12)
+
+    with pytest.raises(ValidationError):
+        GatewaySettings(admin_initial_name="   ")
+
+    with pytest.raises(ValidationError):
+        GatewaySettings(cors_allowed_origins="*")
+
+
+def test_settings_reject_dev_default_secrets_in_production_or_https_mode():
+    with pytest.raises(ValidationError):
+        GatewaySettings(require_https_admin=True)
+
+    with pytest.raises(ValidationError):
+        GatewaySettings(
+            require_https_admin=True,
+            jwt_secret="production-secret-key-minimum-32-characters",
+        )
+
+    with pytest.raises(ValidationError):
+        GatewaySettings(
+            environment="production",
+            admin_initial_password="ProdStrongPassword@2026",
+        )
+
+    hardened = GatewaySettings(
+        environment="production",
+        require_https_admin=True,
+        jwt_secret="production-secret-key-minimum-32-characters",
+        admin_initial_password="ProdStrongPassword@2026",
+    )
+    assert hardened.require_https_admin is True
+
+
 def test_deployment_files_include_gateway_env_and_proxy_headers():
     dockerfile = (
         REPO_ROOT / "deployments" / "docker" / "Dockerfile.gateway"
     ).read_text(encoding="utf-8")
     assert "--proxy-headers" in dockerfile
     assert "--forwarded-allow-ips=*" in dockerfile
+
+    nginx_conf = (REPO_ROOT / "deployments" / "docker" / "nginx.conf").read_text(
+        encoding="utf-8"
+    )
+    assert "proxy_set_header X-Forwarded-Proto $scheme;" in nginx_conf
+
+    dev_compose = (REPO_ROOT / "deployments" / "docker-compose.dev.yml").read_text(
+        encoding="utf-8"
+    )
+    assert "--proxy-headers" in dev_compose
+    assert "--forwarded-allow-ips=*" in dev_compose
 
     compose = (REPO_ROOT / "deployments" / "docker-compose.yml").read_text(
         encoding="utf-8"

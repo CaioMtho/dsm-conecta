@@ -5,6 +5,7 @@ from functools import lru_cache
 from typing import Any
 from uuid import UUID
 
+import anyio
 import jwt
 from pwdlib import PasswordHash
 from pwdlib.exceptions import PwdlibError
@@ -12,7 +13,11 @@ from pwdlib.hashers.argon2 import Argon2Hasher
 
 from gateway.errors import AppError
 
-_password_hasher = PasswordHash((Argon2Hasher(),))
+# Parâmetros OWASP para Argon2id (19 MiB) compatíveis com o limite de memória do container.
+_password_hasher = PasswordHash(
+    (Argon2Hasher(memory_cost=19456, time_cost=2, parallelism=1),)
+)
+_argon2_limiter = anyio.CapacityLimiter(2)
 _VALID_ROLES = {"coordenador", "editor"}
 _BEARER_HEADERS = {"WWW-Authenticate": "Bearer"}
 
@@ -28,6 +33,23 @@ def verify_password(plain_password: str, password_hash: str) -> bool:
         return _password_hasher.verify(plain_password, password_hash)
     except (PwdlibError, ValueError):
         return False
+
+
+async def hash_password_async(password: str) -> str:
+    return await anyio.to_thread.run_sync(
+        hash_password,
+        password,
+        limiter=_argon2_limiter,
+    )
+
+
+async def verify_password_async(plain_password: str, password_hash: str) -> bool:
+    return await anyio.to_thread.run_sync(
+        verify_password,
+        plain_password,
+        password_hash,
+        limiter=_argon2_limiter,
+    )
 
 
 @lru_cache(maxsize=1)

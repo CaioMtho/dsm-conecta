@@ -64,13 +64,13 @@ async def test_authenticate_performs_constant_time_check_for_nonexistent_and_ina
     await users_repo.update_user(inactive.id, is_active=False)
 
     verify_calls: list[tuple[str, str]] = []
-    real_verify = auth_service_module.verify_password
+    real_verify = auth_service_module.verify_password_async
 
-    def spy_verify(plain: str, hashed: str) -> bool:
+    async def spy_verify(plain: str, hashed: str) -> bool:
         verify_calls.append((plain, hashed))
-        return real_verify(plain, hashed)
+        return await real_verify(plain, hashed)
 
-    monkeypatch.setattr(auth_service_module, "verify_password", spy_verify)
+    monkeypatch.setattr(auth_service_module, "verify_password_async", spy_verify)
 
     with pytest.raises(AppError) as missing_exc:
         await auth_service.authenticate("naoexiste@fatec.sp.gov.br", "Password@123")
@@ -136,7 +136,7 @@ async def test_create_list_and_update_users(auth_service: AuthService):
     assert login.user.id == editor.id
 
 
-async def test_coordinator_cannot_deactivate_self(auth_service: AuthService):
+async def test_coordinator_cannot_deactivate_or_demote_self(auth_service: AuthService):
     await auth_service.ensure_initial_admin()
     coord = (await auth_service.list_users(limit=10, offset=0)).items[0]
 
@@ -149,6 +149,50 @@ async def test_coordinator_cannot_deactivate_self(auth_service: AuthService):
 
     assert exc_info.value.status_code == 400
     assert exc_info.value.code == "bad_request"
+
+    with pytest.raises(AppError) as demote_exc:
+        await auth_service.update_user(
+            coord.id,
+            AdminUserUpdate(role="editor"),
+            acting_user_id=coord.id,
+        )
+
+    assert demote_exc.value.status_code == 400
+    assert demote_exc.value.code == "bad_request"
+
+
+def test_user_schemas_reject_whitespace_only_name_and_password():
+    from pydantic import ValidationError
+
+    with pytest.raises(ValidationError):
+        AdminUserCreate(
+            email="u@fatec.sp.gov.br",
+            name="   ",
+            password="Password@123",
+            role="editor",
+        )
+
+    with pytest.raises(ValidationError):
+        AdminUserCreate(
+            email="u@fatec.sp.gov.br",
+            name=" A ",
+            password="Password@123",
+            role="editor",
+        )
+
+    with pytest.raises(ValidationError):
+        AdminUserCreate(
+            email="u@fatec.sp.gov.br",
+            name="Usuario",
+            password="        ",
+            role="editor",
+        )
+
+    with pytest.raises(ValidationError):
+        AdminUserUpdate(name="   ")
+
+    with pytest.raises(ValidationError):
+        AdminUserUpdate(password="        ")
 
 
 async def test_update_nonexistent_user_raises_404(auth_service: AuthService):

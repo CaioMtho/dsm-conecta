@@ -4,7 +4,7 @@ from datetime import datetime
 from typing import Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
 
 UserRole = Literal["coordenador", "editor"]
 
@@ -91,6 +91,20 @@ class AdminUserCreate(BaseModel):
     password: str = Field(min_length=8, max_length=128)
     role: UserRole
 
+    @field_validator("name", mode="before")
+    @classmethod
+    def _strip_name(cls, value: object) -> object:
+        if isinstance(value, str):
+            return value.strip()
+        return value
+
+    @field_validator("password")
+    @classmethod
+    def _reject_blank_password(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("A senha não pode conter apenas espaços em branco.")
+        return value
+
 
 class AdminUserUpdate(BaseModel):
     model_config = ConfigDict(
@@ -107,3 +121,17 @@ class AdminUserUpdate(BaseModel):
     role: UserRole | None = None
     is_active: bool | None = None
     password: str | None = Field(default=None, min_length=8, max_length=128)
+
+    @field_validator("name", mode="before")
+    @classmethod
+    def _strip_name(cls, value: object) -> object:
+        if isinstance(value, str):
+            return value.strip()
+        return value
+
+    @field_validator("password")
+    @classmethod
+    def _reject_blank_password(cls, value: str | None) -> str | None:
+        if value is not None and not value.strip():
+            raise ValueError("A senha não pode conter apenas espaços em branco.")
+        return value

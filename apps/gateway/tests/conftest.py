@@ -67,7 +67,7 @@ class InMemoryUsersRepository:
         record = AdminUserRecord(
             id=uuid4(),
             email=normalized,
-            name=name,
+            name=name.strip(),
             password_hash=password_hash,
             role=role,
             is_active=is_active,
@@ -92,7 +92,7 @@ class InMemoryUsersRepository:
         updated = AdminUserRecord(
             id=existing.id,
             email=existing.email,
-            name=name if name is not None else existing.name,
+            name=name.strip() if name is not None else existing.name,
             password_hash=(
                 password_hash if password_hash is not None else existing.password_hash
             ),

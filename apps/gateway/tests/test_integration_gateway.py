@@ -2,6 +2,7 @@ import os
 from uuid import uuid4
 
 import asyncpg
+import httpx
 import pytest
 from gateway.config import GatewaySettings
 from gateway.main import create_app
@@ -110,3 +111,25 @@ async def test_gateway_lifespan_seed_idempotency_and_auth_against_timescaledb():
                 "DELETE FROM admin_users WHERE email = $1",
                 created_email,
             )
+
+
+@pytest.mark.integration
+async def test_gateway_http_smoke_through_nginx():
+    base_url = os.getenv("GATEWAY_BASE_URL", "http://127.0.0.1:80")
+    try:
+        async with AsyncClient(
+            base_url=base_url, timeout=5.0, trust_env=False
+        ) as ac:
+            health = await ac.get("/health")
+            openapi = await ac.get("/openapi.json")
+    except (OSError, httpx.HTTPError) as exc:
+        if os.getenv("CI_REQUIRE_INTEGRATION") == "1":
+            pytest.fail(
+                f"Gateway/Nginx indisponível em CI_REQUIRE_INTEGRATION=1: {exc}"
+            )
+        pytest.skip(f"Gateway/Nginx indisponível localmente: {exc}")
+
+    assert health.status_code == 200
+    assert health.json()["database"] == "up"
+    assert openapi.status_code == 200
+    assert openapi.json()["info"]["title"] == "DSM Conecta API"

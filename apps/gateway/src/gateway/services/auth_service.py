@@ -15,8 +15,8 @@ from gateway.schemas.common import PaginatedResponse
 from gateway.security import (
     create_access_token,
     get_dummy_password_hash,
-    hash_password,
-    verify_password,
+    hash_password_async,
+    verify_password_async,
 )
 
 _INVALID_CREDENTIALS_HEADERS = {"WWW-Authenticate": "Bearer"}
@@ -38,7 +38,7 @@ class AuthService:
         if existing is not None:
             return False
 
-        password_hash = hash_password(
+        password_hash = await hash_password_async(
             self._settings.admin_initial_password.get_secret_value()
         )
         created = await self._users_repo.seed_initial_admin(
@@ -52,7 +52,7 @@ class AuthService:
         user = await self._users_repo.get_by_email(email)
 
         if user is None:
-            verify_password(password, get_dummy_password_hash())
+            await verify_password_async(password, get_dummy_password_hash())
             raise AppError(
                 status_code=401,
                 code="invalid_credentials",
@@ -60,7 +60,7 @@ class AuthService:
                 headers=_INVALID_CREDENTIALS_HEADERS,
             )
 
-        password_valid = verify_password(password, user.password_hash)
+        password_valid = await verify_password_async(password, user.password_hash)
         if not user.is_active or not password_valid:
             raise AppError(
                 status_code=401,
@@ -108,7 +108,7 @@ class AuthService:
                 message="Já existe um usuário cadastrado com este e-mail.",
             )
 
-        password_hash = hash_password(payload.password)
+        password_hash = await hash_password_async(payload.password)
         created = await self._users_repo.create_user(
             email=normalized_email,
             name=payload.name,
@@ -131,9 +131,21 @@ class AuthService:
                 code="bad_request",
                 message="O coordenador não pode desativar a própria conta.",
             )
+        if (
+            user_id == acting_user_id
+            and payload.role is not None
+            and payload.role != "coordenador"
+        ):
+            raise AppError(
+                status_code=400,
+                code="bad_request",
+                message="O coordenador não pode remover o próprio papel de coordenador.",
+            )
 
         password_hash = (
-            hash_password(payload.password) if payload.password is not None else None
+            await hash_password_async(payload.password)
+            if payload.password is not None
+            else None
         )
         updated = await self._users_repo.update_user(
             user_id,

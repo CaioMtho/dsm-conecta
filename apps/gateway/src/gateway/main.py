@@ -1,12 +1,19 @@
 from __future__ import annotations
 
+import logging
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
+from typing import Any
 
+import anyio
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from gateway.config import GatewaySettings
+from gateway.config import (
+    DEV_DEFAULT_ADMIN_PASSWORD,
+    DEV_DEFAULT_JWT_SECRET,
+    GatewaySettings,
+)
 from gateway.db import (
     DEFAULT_POOL_MAX_SIZE,
     DEFAULT_POOL_MIN_SIZE,
@@ -17,7 +24,10 @@ from gateway.errors import register_exception_handlers
 from gateway.repositories.users_repo import UsersRepository
 from gateway.routers import auth as auth_router
 from gateway.routers import health as health_router
+from gateway.security import get_dummy_password_hash
 from gateway.services.auth_service import AuthService
+
+logger = logging.getLogger("gateway.main")
 
 LifecycleHook = Callable[[FastAPI], Awaitable[None]]
 
@@ -33,6 +43,19 @@ OPENAPI_TAGS = [
 ]
 
 
+def _warn_if_using_dev_secrets(settings: GatewaySettings) -> None:
+    if settings.jwt_secret.get_secret_value() == DEV_DEFAULT_JWT_SECRET:
+        logger.warning(
+            "Gateway iniciado com JWT_SECRET padrão de desenvolvimento; "
+            "configure um segredo forte em produção."
+        )
+    if settings.admin_initial_password.get_secret_value() == DEV_DEFAULT_ADMIN_PASSWORD:
+        logger.warning(
+            "Gateway iniciado com ADMIN_INITIAL_PASSWORD padrão de desenvolvimento; "
+            "altere a senha inicial em produção."
+        )
+
+
 def create_app(
     settings: GatewaySettings | None = None,
     *,
@@ -42,6 +65,9 @@ def create_app(
 
     @asynccontextmanager
     async def lifespan(application: FastAPI) -> AsyncIterator[None]:
+        _warn_if_using_dev_secrets(resolved_settings)
+        await anyio.to_thread.run_sync(get_dummy_password_hash)
+
         if init_db:
             pool = await create_pool(
                 resolved_settings.database_url.get_secret_value(),
@@ -49,24 +75,24 @@ def create_app(
                 max_size=DEFAULT_POOL_MAX_SIZE,
             )
             application.state.db_pool = pool
-            try:
+
+        try:
+            if init_db:
                 auth_service = AuthService(
-                    users_repo=UsersRepository(pool),
+                    users_repo=UsersRepository(application.state.db_pool),
                     settings=resolved_settings,
                 )
                 await auth_service.ensure_initial_admin()
-            except Exception:
-                await close_pool(pool)
-                application.state.db_pool = None
-                raise
 
-        try:
             for hook in application.state.startup_hooks:
                 await hook(application)
             yield
         finally:
             for hook in reversed(application.state.shutdown_hooks):
-                await hook(application)
+                try:
+                    await hook(application)
+                except Exception:
+                    logger.exception("Erro ao executar shutdown_hook do Gateway.")
             if init_db:
                 await close_pool(getattr(application.state, "db_pool", None))
                 application.state.db_pool = None
@@ -105,4 +131,14 @@ def create_app(
     return application
 
 
-app = create_app()
+_default_app: FastAPI | None = None
+
+
+def __getattr__(name: str) -> Any:
+    # Instancia o app padrão apenas sob demanda para evitar leitura de env no import de create_app.
+    global _default_app
+    if name == "app":
+        if _default_app is None:
+            _default_app = create_app()
+        return _default_app
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
