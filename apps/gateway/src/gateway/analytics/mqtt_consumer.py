@@ -187,6 +187,15 @@ class MqttAnalyticsConsumer:
 
         result = self._engine.ingest(event)
         if not result.accepted:
+            if result.discard_reason in ("timestamp_too_old", "timestamp_in_future"):
+                _log_json(
+                    self._logger,
+                    logging.DEBUG,
+                    "mqtt_event_discarded_timestamp",
+                    topic=topic,
+                    event_id=event.event_id,
+                    reason=result.discard_reason,
+                )
             return False
 
         await self._notify_listeners(event, result.alert)
@@ -262,62 +271,86 @@ class MqttAnalyticsConsumer:
     async def run(self, stop_event: asyncio.Event | None = None) -> None:
         target_stop = stop_event or self._stop_event
         delay = self._initial_backoff
+        clean_disconnect_streak = False
         factory = self._client_factory or aiomqtt.Client
 
-        while not target_stop.is_set():
-            try:
-                async with factory(**self._build_client_kwargs()) as client:
-                    suback = await client.subscribe(self._topic, qos=self._qos)
-                    failed_codes = _extract_failed_suback_codes(suback)
-                    if failed_codes:
+        try:
+            while not target_stop.is_set():
+                try:
+                    async with factory(**self._build_client_kwargs()) as client:
+                        suback = await client.subscribe(self._topic, qos=self._qos)
+                        failed_codes = _extract_failed_suback_codes(suback)
+                        if failed_codes:
+                            _log_json(
+                                self._logger,
+                                logging.ERROR,
+                                "mqtt_subscribe_rejected",
+                                topic=self._topic,
+                                qos=self._qos,
+                                reason_codes=[str(code) for code in failed_codes],
+                            )
+                            raise aiomqtt.MqttError(
+                                f"Assinatura rejeitada para {self._topic}: {failed_codes[0]}"
+                            )
+
+                        if not clean_disconnect_streak:
+                            delay = self._initial_backoff
+                        self._set_status("up")
                         _log_json(
                             self._logger,
-                            logging.ERROR,
-                            "mqtt_subscribe_rejected",
+                            logging.INFO,
+                            "mqtt_connected_and_subscribed",
+                            mqtt_host=self._host,
+                            mqtt_port=self._port,
                             topic=self._topic,
                             qos=self._qos,
-                            reason_codes=[str(code) for code in failed_codes],
                         )
-                        raise aiomqtt.MqttError(
-                            f"Assinatura rejeitada para {self._topic}: {failed_codes[0]}"
-                        )
+                        consumed_any = await self._consume_messages(client, target_stop)
+                        if consumed_any:
+                            delay = self._initial_backoff
+                            clean_disconnect_streak = False
 
-                    delay = self._initial_backoff
-                    self._set_status("up")
+                    if not target_stop.is_set():
+                        self._set_status("down")
+                        _log_json(
+                            self._logger,
+                            logging.WARNING,
+                            "mqtt_connection_closed",
+                            mqtt_host=self._host,
+                            mqtt_port=self._port,
+                            retry_in_seconds=delay,
+                        )
+                        await self._wait_fn(target_stop, delay)
+                        delay = min(delay * 2, self._max_backoff)
+                        clean_disconnect_streak = True
+                except (aiomqtt.MqttError, OSError) as exc:
+                    clean_disconnect_streak = False
+                    self._set_status("down")
+                    if target_stop.is_set():
+                        break
                     _log_json(
                         self._logger,
-                        logging.INFO,
-                        "mqtt_connected_and_subscribed",
+                        logging.WARNING,
+                        "mqtt_connection_lost",
                         mqtt_host=self._host,
                         mqtt_port=self._port,
-                        topic=self._topic,
-                        qos=self._qos,
+                        error=str(exc),
+                        retry_in_seconds=delay,
                     )
-                    await self._consume_messages(client, target_stop)
-            except (aiomqtt.MqttError, OSError) as exc:
-                self._set_status("down")
-                if target_stop.is_set():
-                    break
-                _log_json(
-                    self._logger,
-                    logging.WARNING,
-                    "mqtt_connection_lost",
-                    mqtt_host=self._host,
-                    mqtt_port=self._port,
-                    error=str(exc),
-                    retry_in_seconds=delay,
-                )
-                await self._wait_fn(target_stop, delay)
-                delay = min(delay * 2, self._max_backoff)
+                    await self._wait_fn(target_stop, delay)
+                    delay = min(delay * 2, self._max_backoff)
+        finally:
+            self._set_status("down")
 
     async def _consume_messages(
         self,
         client: Any,
         stop_event: asyncio.Event,
-    ) -> None:
+    ) -> bool:
         # Disputa stop_event na leitura da próxima mensagem para encerramento imediato.
         messages_iter = aiter(client.messages)
         stop_task = asyncio.create_task(stop_event.wait())
+        consumed_any = False
         try:
             while not stop_event.is_set():
                 next_task = asyncio.create_task(anext(messages_iter))
@@ -330,6 +363,7 @@ class MqttAnalyticsConsumer:
                         message = next_task.result()
                     except StopAsyncIteration:
                         break
+                    consumed_any = True
                     await self.handle_message(
                         topic=str(message.topic),
                         payload=message.payload,
@@ -344,3 +378,4 @@ class MqttAnalyticsConsumer:
                 stop_task.cancel()
                 with suppress(asyncio.CancelledError):
                     await stop_task
+        return consumed_any

@@ -119,12 +119,20 @@ class RealtimeAnalyticsEngine:
         if anomaly_bucket_seconds <= 0:
             raise ValueError("anomaly_bucket_seconds deve ser maior que zero.")
         anomaly_window_seconds = ALLOWED_WINDOWS[anomaly_window]
-        if anomaly_window_seconds // anomaly_bucket_seconds < 2:
+        total_buckets = anomaly_window_seconds // anomaly_bucket_seconds
+        if total_buckets < 2:
             raise ValueError(
                 "anomaly_bucket_seconds deve permitir ao menos 2 buckets na janela."
             )
         if anomaly_min_buckets < 1:
             raise ValueError("anomaly_min_buckets deve ser >= 1.")
+        max_baseline_buckets = total_buckets - 1
+        if anomaly_min_buckets > max_baseline_buckets:
+            raise ValueError(
+                f"anomaly_min_buckets ({anomaly_min_buckets}) deve ser <= "
+                f"{max_baseline_buckets} para anomaly_window={anomaly_window!r} "
+                f"e anomaly_bucket_seconds={anomaly_bucket_seconds}."
+            )
         if anomaly_zscore_threshold <= 0:
             raise ValueError("anomaly_zscore_threshold deve ser > 0.")
         if anomaly_zero_baseline_min_count < 1:
@@ -138,7 +146,7 @@ class RealtimeAnalyticsEngine:
         self._anomaly_window = anomaly_window
         self._anomaly_window_seconds = anomaly_window_seconds
         self._anomaly_bucket_seconds = anomaly_bucket_seconds
-        self._max_baseline_buckets = (anomaly_window_seconds // anomaly_bucket_seconds) - 1
+        self._max_baseline_buckets = max_baseline_buckets
         self._anomaly_min_buckets = anomaly_min_buckets
         self._anomaly_zscore_threshold = anomaly_zscore_threshold
         self._anomaly_zero_baseline_min_count = anomaly_zero_baseline_min_count
@@ -331,8 +339,14 @@ class RealtimeAnalyticsEngine:
             raise ValueError(
                 f"Janela inválida: {window!r}. Use uma de {tuple(ALLOWED_WINDOWS)}."
             )
-        if not (1 <= top_limit <= MAX_TOP_LIMIT):
-            raise ValueError(f"top_limit deve estar entre 1 e {MAX_TOP_LIMIT}.")
+        if (
+            isinstance(top_limit, bool)
+            or not isinstance(top_limit, int)
+            or not (1 <= top_limit <= MAX_TOP_LIMIT)
+        ):
+            raise ValueError(
+                f"top_limit deve ser um inteiro entre 1 e {MAX_TOP_LIMIT}."
+            )
 
         now = self._now()
         self._prune(now)

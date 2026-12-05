@@ -348,7 +348,6 @@ def test_anomaly_exact_sma_stddev_zscore_trigger_and_cooldown():
         anomaly_zscore_threshold=2.0,
     )
 
-    # Baseline [2, 4, 4, 4, 5, 5] -> mu = 4.0, pop std_dev = 1.0
     baseline = [2, 4, 4, 4, 5, 5]
     for count in baseline:
         for _ in range(count):
@@ -356,7 +355,6 @@ def test_anomaly_exact_sma_stddev_zscore_trigger_and_cooldown():
             assert res.alert is None
         clock.advance(seconds=10)
 
-    # At x_curr = 6: z = (6 - 4.0) / 1.0 = 2.0 (strictly > 2.0 required)
     for _ in range(6):
         res = engine.ingest(make_event(timestamp=clock.current))
         assert res.alert is None
@@ -368,7 +366,6 @@ def test_anomaly_exact_sma_stddev_zscore_trigger_and_cooldown():
     assert snap_at_threshold.anomaly_status.z_score == pytest.approx(2.0)
     assert snap_at_threshold.anomaly_status.is_anomaly is False
 
-    # 7th event in same bucket: z = 3.0 > 2.0 -> triggers zscore_exceeded
     trigger_res = engine.ingest(make_event(timestamp=clock.current))
     assert trigger_res.alert is not None
     alert = trigger_res.alert
@@ -382,7 +379,6 @@ def test_anomaly_exact_sma_stddev_zscore_trigger_and_cooldown():
     assert alert.threshold == pytest.approx(2.0)
     assert alert.detected_at == clock.current
 
-    # 8th event in same bucket: cooldown guarantees max 1 alert per 10s bucket
     cooldown_res = engine.ingest(make_event(timestamp=clock.current))
     assert cooldown_res.accepted is True
     assert cooldown_res.alert is None
@@ -398,7 +394,6 @@ def test_anomaly_non_unit_sigma_manual_verification():
     clock = FakeClock()
     engine = RealtimeAnalyticsEngine(clock=clock)
 
-    # Baseline [1, 3, 5, 7, 9, 11] -> mu = 6.0, var = 70/6, sigma = sqrt(70/6)
     for count in [1, 3, 5, 7, 9, 11]:
         for _ in range(count):
             engine.ingest(make_event(timestamp=clock.current))
@@ -425,7 +420,6 @@ def test_anomaly_empty_buckets_after_first_event_count_as_zeros():
     engine.ingest(make_event(timestamp=clock.current))
     clock.advance(seconds=60)
 
-    # Closed buckets: [1, 0, 0, 0, 0, 0] -> mu = 1/6, var = 5/36
     snap = engine.get_snapshot()
     assert snap.anomaly_status.moving_average == pytest.approx(1 / 6)
     assert snap.anomaly_status.std_dev == pytest.approx(math.sqrt(5 / 36))
@@ -442,7 +436,6 @@ def test_anomaly_spike_from_zero_baseline_and_cooldown():
     )
 
     engine.ingest(make_event(timestamp=clock.current))
-    # Advance full 5m so all 29 closed baseline buckets in window are 0
     clock.advance(seconds=300)
 
     for _ in range(9):
@@ -469,17 +462,14 @@ def test_anomaly_flat_baseline_spike_and_cooldown():
         anomaly_flat_multiplier=2.0,
     )
 
-    # Flat baseline [3, 3, 3, 3, 3, 3] -> mu = 3.0, sigma = 0.0
     for _ in range(6):
         for _ in range(3):
             assert engine.ingest(make_event(timestamp=clock.current)).alert is None
         clock.advance(seconds=10)
 
-    # x_curr == 6 == 3.0 * 2.0 -> NOT strictly greater, must not trigger
     for _ in range(6):
         assert engine.ingest(make_event(timestamp=clock.current)).alert is None
 
-    # x_curr == 7 > 6.0 -> triggers flat_baseline_spike with z_score=None
     res_7 = engine.ingest(make_event(timestamp=clock.current))
     assert res_7.alert is not None
     assert res_7.alert.reason == "flat_baseline_spike"
@@ -488,7 +478,6 @@ def test_anomaly_flat_baseline_spike_and_cooldown():
     assert res_7.alert.std_dev == 0.0
     assert res_7.alert.current_count == 7
 
-    # Cooldown in same bucket
     assert engine.ingest(make_event(timestamp=clock.current)).alert is None
 
 
@@ -532,13 +521,11 @@ def test_lru_deduplication_ignores_repeated_event_id_and_evicts_oldest():
     assert engine.ingest(make_event(timestamp=clock.current, event_id=id2)).accepted is True
     assert engine.ingest(make_event(timestamp=clock.current, event_id=id3)).accepted is True
 
-    # Re-ingesting id1 refreshes it as most recently used and does not recount
     dup = engine.ingest(make_event(timestamp=clock.current, event_id=id1))
     assert dup.accepted is False
     assert dup.duplicate is True
     assert engine.get_snapshot().total_events == 3
 
-    # Ingesting id4 must evict id2 (LRU), keeping id1, id3, id4
     assert engine.ingest(make_event(timestamp=clock.current, event_id=id4)).accepted is True
     assert engine.get_snapshot().total_events == 4
 

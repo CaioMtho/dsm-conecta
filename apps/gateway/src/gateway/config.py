@@ -102,9 +102,18 @@ class GatewaySettings(BaseSettings):
         window_seconds = {"1m": 60, "5m": 300, "15m": 900, "60m": 3600}[
             self.anomaly_window
         ]
-        if window_seconds // self.anomaly_bucket_seconds < 2:
+        total_buckets = window_seconds // self.anomaly_bucket_seconds
+        if total_buckets < 2:
             raise ValueError(
                 "ANOMALY_BUCKET_SECONDS deve permitir ao menos 2 buckets na ANOMALY_WINDOW."
+            )
+        max_baseline_buckets = total_buckets - 1
+        if self.anomaly_min_buckets > max_baseline_buckets:
+            raise ValueError(
+                f"ANOMALY_MIN_BUCKETS ({self.anomaly_min_buckets}) não pode exceder "
+                f"o máximo de buckets de baseline disponíveis ({max_baseline_buckets}) "
+                f"para ANOMALY_WINDOW={self.anomaly_window!r} e "
+                f"ANOMALY_BUCKET_SECONDS={self.anomaly_bucket_seconds}."
             )
         return self
 

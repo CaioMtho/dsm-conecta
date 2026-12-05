@@ -195,7 +195,6 @@ async def test_consumer_exponential_backoff_and_reset_on_reconnect():
     def client_factory(**kwargs):
         nonlocal attempts
         attempts += 1
-        # Fail 7 times (1, 2, 4, 8, 16, 30, 30), then succeed once, then fail again (resets to 1)
         if attempts <= 7:
             return FakeMqttClient(fail_on_enter=aiomqtt.MqttError("broker down"))
         if attempts == 8:
@@ -324,11 +323,9 @@ async def test_consumer_payload_decoding_alert_forwarding_and_listener_removal(
         assert await consumer.handle_message("dsm/prod/app/x", b"x" * 3000) is False
         assert await consumer.handle_message("dsm/prod/app/x", "x" * 3000) is False
 
-    # String payload works as well as bytes
     first_payload = _valid_event_json(now=clock_now[0]).decode("utf-8")
     assert await consumer.handle_message("dsm/prod/app/interacao/tela", first_payload) is True
 
-    # Advance 5m so baseline is all zeros, then send 2 events to trigger spike_from_zero_baseline
     clock_now[0] = datetime(2026, 11, 22, 18, 5, 0, tzinfo=UTC)
     assert await consumer.handle_message(
         "dsm/prod/app/interacao/tela", _valid_event_json(now=clock_now[0])

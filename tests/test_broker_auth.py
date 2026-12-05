@@ -221,12 +221,18 @@ def test_gateway_user_read_only_acl():
 
         gateway_pub = mqtt.Client(callback_api_version=CallbackAPIVersion.VERSION2)
         gateway_pub.username_pw_set(GATEWAY_USER, GATEWAY_PASS)
-        gateway_pub.connect(BROKER_HOST, BROKER_PORT, keepalive=10)
-        gateway_pub.loop_start()
-        gateway_pub.publish("dsm/prod/app/interacao/tela", "payload_gateway_proibido", qos=1)
-        time.sleep(0.5)
-        gateway_pub.disconnect()
-        gateway_pub.loop_stop()
+        try:
+            gateway_pub.connect(BROKER_HOST, BROKER_PORT, keepalive=10)
+            gateway_pub.loop_start()
+            gateway_pub.publish(
+                "dsm/prod/app/interacao/tela", "payload_gateway_proibido", qos=1
+            )
+            time.sleep(0.5)
+        finally:
+            try:
+                gateway_pub.disconnect()
+            finally:
+                gateway_pub.loop_stop()
 
         forbidden_delivered = [
             msg
