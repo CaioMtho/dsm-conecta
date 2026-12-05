@@ -16,7 +16,9 @@ services:
       - "5432:5432"
     volumes:
       - db_data:/var/lib/postgresql/data
-      - ./docker/init-timescaledb.sql:/docker-entrypoint-initdb.d/init-timescaledb.sql:ro
+      - ./docker/init-timescaledb.sql:/docker-entrypoint-initdb.d/01-init-timescaledb.sql:ro
+      - ./docker/init-aggregates.sql:/docker-entrypoint-initdb.d/02-init-aggregates.sql:ro
+      - ./docker/init-relational.sql:/docker-entrypoint-initdb.d/03-init-relational.sql:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER:-dsm_user} -d $${POSTGRES_DB:-dsm_conecta}"]
       interval: 10s
@@ -47,6 +49,11 @@ services:
       - ./docker/entrypoint-broker.sh:/entrypoint-broker.sh:ro
       - mosquitto_data:/mosquitto/data
       - mosquitto_log:/mosquitto/log
+    healthcheck:
+      test: ["CMD-SHELL", "nc -z 127.0.0.1 1883 && nc -z 127.0.0.1 9001"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
     deploy:
       resources:
         limits:
@@ -67,7 +74,12 @@ services:
       db:
         condition: service_healthy
       broker:
-        condition: service_started
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "python3 -c \"import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/', timeout=3)\""]
+      interval: 5s
+      timeout: 5s
+      retries: 10
     deploy:
       resources:
         limits:
@@ -91,7 +103,7 @@ services:
       db:
         condition: service_healthy
       broker:
-        condition: service_started
+        condition: service_healthy
     deploy:
       resources:
         limits:
@@ -108,8 +120,15 @@ services:
     volumes:
       - ./docker/nginx.conf:/etc/nginx/nginx.conf:ro
     depends_on:
-      - gateway
-      - broker
+      gateway:
+        condition: service_healthy
+      broker:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:80/ > /dev/null"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
 
 volumes:
   db_data:
