@@ -9,6 +9,7 @@ import anyio
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from gateway.analytics import configure_analytics
 from gateway.config import (
     DEV_DEFAULT_ADMIN_PASSWORD,
     DEV_DEFAULT_JWT_SECRET,
@@ -117,6 +118,7 @@ def create_app(
     application.state.mqtt_status = "disabled"
     application.state.startup_hooks: list[LifecycleHook] = []
     application.state.shutdown_hooks: list[LifecycleHook] = []
+    configure_analytics(application, resolved_settings)
 
     application.add_middleware(
         CORSMiddleware,

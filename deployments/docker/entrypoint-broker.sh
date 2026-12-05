@@ -17,6 +17,7 @@ add_user() {
 add_user "${MQTT_APP_USER:-app_user}" "${MQTT_APP_PASSWORD:-app_pass_dev}"
 add_user "${MQTT_SIMULATOR_USER:-simulator_user}" "${MQTT_SIMULATOR_PASSWORD:-simulator_pass_dev}"
 add_user "${MQTT_INGESTOR_USER:-ingestor_user}" "${MQTT_INGESTOR_PASSWORD:-ingestor_pass_dev}"
+add_user "${MQTT_GATEWAY_USER:-gateway_user}" "${MQTT_GATEWAY_PASSWORD:-gateway_pass_dev}"
 add_user "${MQTT_ADMIN_USER:-admin_user}" "${MQTT_ADMIN_PASSWORD:-admin_pass_dev}"
 
 chmod 0700 "$PASSWD_FILE"

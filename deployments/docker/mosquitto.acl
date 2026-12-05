@@ -7,6 +7,9 @@ topic write dsm/prod/totem/#
 user ingestor_user
 topic read dsm/prod/#
 
+user gateway_user
+topic read dsm/prod/#
+
 user admin_user
 topic readwrite dsm/prod/#
 topic readwrite $SYS/#
