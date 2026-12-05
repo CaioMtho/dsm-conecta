@@ -1,10 +1,12 @@
 import asyncio
 import json
+import uuid
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 from unittest.mock import AsyncMock, MagicMock
 from uuid import UUID
 
+import asyncpg
 import pytest
 from ingestor.repository import INSERT_TELEMETRY_EVENT_SQL, TelemetryRepository
 from schemas import EventCategory, EventSource, TelemetryEvent
@@ -144,3 +146,85 @@ async def test_repository_close_terminates_pool_on_timeout():
 
     fake_pool.terminate.assert_called_once()
     assert repo.is_connected is False
+
+
+async def test_repository_connect_failure_stays_disconnected_and_allows_retry():
+    fake_pool = _FakePool(execute_return="INSERT 0 1")
+    pool_factory = AsyncMock(side_effect=[TimeoutError("connect timeout"), fake_pool])
+    repo = TelemetryRepository(
+        dsn="postgresql://u:p@localhost:5432/db",
+        pool_factory=pool_factory,
+    )
+
+    with pytest.raises(TimeoutError, match="connect timeout"):
+        await repo.connect()
+    assert repo.is_connected is False
+
+    await repo.connect()
+    assert repo.is_connected is True
+    assert await repo.insert_event(_sample_event()) is True
+
+
+async def test_repository_propagates_transient_db_errors_and_recovers_on_same_pool():
+    fake_pool = _FakePool()
+    fake_pool.connection.execute = AsyncMock(
+        side_effect=[
+            TimeoutError("query timed out"),
+            asyncpg.ConnectionDoesNotExistError("backend terminated"),
+            "INSERT 0 1",
+        ]
+    )
+    repo = TelemetryRepository(
+        dsn="postgresql://u:p@localhost:5432/db",
+        pool_factory=AsyncMock(return_value=fake_pool),
+    )
+    await repo.connect()
+
+    with pytest.raises(TimeoutError):
+        await repo.insert_event(_sample_event())
+
+    with pytest.raises(asyncpg.ConnectionDoesNotExistError):
+        await repo.insert_event(_sample_event())
+
+    assert repo.is_connected is True
+    assert await repo.insert_event(_sample_event()) is True
+
+
+async def test_repository_handles_concurrent_inserts_with_conflict_detection():
+    seen: set[tuple[UUID, datetime]] = set()
+    fake_pool = _FakePool()
+
+    async def _execute(_sql, event_id, timestamp, *_rest):
+        await asyncio.sleep(0.005)
+        key = (event_id, timestamp)
+        if key in seen:
+            return "INSERT 0 0"
+        seen.add(key)
+        return "INSERT 0 1"
+
+    fake_pool.connection.execute = AsyncMock(side_effect=_execute)
+    repo = TelemetryRepository(
+        dsn="postgresql://u:p@localhost:5432/db",
+        pool_factory=AsyncMock(return_value=fake_pool),
+    )
+    await repo.connect()
+
+    unique_ids = [str(uuid.uuid4()) for _ in range(5)]
+    events = [
+        TelemetryEvent(
+            schema_version="1.0",
+            timestamp=datetime(2026, 11, 21, 18, 0, 0, tzinfo=UTC),
+            event_id=eid,
+            session_id=VALID_SESSION_ID,
+            source=EventSource.APP_MOBILE,
+            category=EventCategory.INTERACAO_TELA,
+            payload={"screen_name": "cursos"},
+        )
+        for eid in [*unique_ids, *unique_ids]
+    ]
+
+    results = await asyncio.gather(*(repo.insert_event(event) for event in events))
+
+    assert results.count(True) == len(unique_ids)
+    assert results.count(False) == len(unique_ids)
+    assert len(seen) == len(unique_ids)

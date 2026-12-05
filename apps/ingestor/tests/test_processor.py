@@ -1,6 +1,8 @@
+import asyncio
 import io
 import json
 import logging
+import uuid
 from datetime import UTC, datetime
 from unittest.mock import AsyncMock
 
@@ -312,7 +314,12 @@ async def test_processor_continues_after_malformed_message():
     "exc",
     [
         asyncpg.PostgresError("connection dropped"),
+        asyncpg.ConnectionDoesNotExistError("connection was closed in the middle of operation"),
+        asyncpg.TooManyConnectionsError("sorry, too many clients already"),
+        asyncpg.InterfaceError("cannot perform operation: connection is closed"),
         asyncpg.InternalClientError("internal protocol state"),
+        TimeoutError("statement timed out"),
+        OSError("network unreachable"),
         RuntimeError("pool unavailable"),
     ],
 )
@@ -333,4 +340,189 @@ async def test_processor_handles_persistence_error_without_crashing(exc: Excepti
     assert log_entry["event"] == "persistence_failed"
     assert log_entry["topic"] == "dsm/prod/app/interacao/tela"
     assert log_entry["event_id"] == VALID_EVENT_ID
+    assert log_entry["error_type"] == type(exc).__name__
     assert str(exc) in log_entry["error"]
+
+
+async def test_processor_discards_oversized_string_payload_and_truncates_log():
+    repo = AsyncMock()
+    logger, stream = _make_json_logger("test.processor.oversized_str")
+    processor = MessageProcessor(
+        repository=repo,
+        logger=logger,
+        max_payload_bytes=32,
+        max_log_payload_chars=16,
+    )
+
+    huge_text = "é" * 30
+    result = await processor.process_message("dsm/prod/app/interacao/tela", huge_text)
+
+    assert result == ProcessingStatus.DISCARDED
+    repo.insert_event.assert_not_awaited()
+    log_entry = json.loads(stream.getvalue().strip())
+    assert log_entry["level"] == "WARNING"
+    assert log_entry["event"] == "message_discarded"
+    assert log_entry["raw_payload_truncated"] is True
+    assert log_entry["raw_payload_size"] == len(huge_text.encode("utf-8"))
+    assert len(log_entry["raw_payload"]) == 16
+
+
+@pytest.mark.parametrize(
+    ("raw_payload", "expected_status"),
+    [
+        (bytearray(json.dumps(_valid_payload_dict()).encode("utf-8")), ProcessingStatus.PERSISTED),
+        (bytearray(b"\xff\xfe"), ProcessingStatus.DISCARDED),
+        (b"", ProcessingStatus.DISCARDED),
+        ("", ProcessingStatus.DISCARDED),
+    ],
+)
+async def test_processor_handles_bytearray_and_empty_payloads(
+    raw_payload: bytes | bytearray | str,
+    expected_status: ProcessingStatus,
+):
+    repo = AsyncMock()
+    repo.insert_event.return_value = True
+    logger, _ = _make_json_logger(f"test.processor.edge.{expected_status.value}.{type(raw_payload).__name__}")
+    processor = MessageProcessor(repository=repo, logger=logger)
+
+    result = await processor.process_message("dsm/prod/app/interacao/tela", raw_payload)
+
+    assert result == expected_status
+
+
+@pytest.mark.parametrize(
+    "payload_override",
+    [
+        {"key\u0000bad": "value"},
+        {"nested": ["ok", {"deep": ["a", "b\u0000c"]}]},
+    ],
+)
+async def test_processor_rejects_nul_character_in_nested_keys_and_lists(payload_override: dict):
+    repo = AsyncMock()
+    logger, stream = _make_json_logger(f"test.processor.nul.{hash(str(payload_override))}")
+    processor = MessageProcessor(repository=repo, logger=logger)
+
+    raw = json.dumps(_valid_payload_dict(payload=payload_override)).encode("utf-8")
+    result = await processor.process_message("dsm/prod/app/interacao/tela", raw)
+
+    assert result == ProcessingStatus.DISCARDED
+    repo.insert_event.assert_not_awaited()
+    log_entry = json.loads(stream.getvalue().strip())
+    assert "NUL" in log_entry["error"]
+
+
+async def test_processor_preserves_unicode_payload_and_deduplicates_sequence():
+    seen_keys: set[tuple[str, datetime]] = set()
+    repo = AsyncMock()
+
+    async def _idempotent_insert(event: TelemetryEvent) -> bool:
+        key = (event.event_id, event.timestamp)
+        if key in seen_keys:
+            return False
+        seen_keys.add(key)
+        return True
+
+    repo.insert_event.side_effect = _idempotent_insert
+    logger, stream = _make_json_logger("test.processor.dedup_sequence")
+    processor = MessageProcessor(repository=repo, logger=logger)
+
+    unicode_event = _valid_payload_dict(
+        payload={"screen_name": "graduação", "note": "Análise e Desenvolvimento — café"}
+    )
+    raw_first = json.dumps(unicode_event, ensure_ascii=False).encode("utf-8")
+    second_id = str(uuid.uuid4())
+    raw_distinct = json.dumps(_valid_payload_dict(event_id=second_id)).encode("utf-8")
+
+    first = await processor.process_message("dsm/prod/app/interacao/tela", raw_first)
+    duplicate = await processor.process_message("dsm/prod/app/interacao/tela", raw_first)
+    distinct = await processor.process_message("dsm/prod/app/interacao/tela", raw_distinct)
+
+    assert [first, duplicate, distinct] == [
+        ProcessingStatus.PERSISTED,
+        ProcessingStatus.DUPLICATE_IGNORED,
+        ProcessingStatus.PERSISTED,
+    ]
+    assert len(seen_keys) == 2
+    events = [json.loads(line)["event"] for line in stream.getvalue().strip().splitlines()]
+    assert events == ["event_persisted", "event_duplicate_ignored", "event_persisted"]
+
+
+async def test_processor_recovers_after_transient_database_outage():
+    repo = AsyncMock()
+    repo.insert_event.side_effect = [
+        TimeoutError("db timeout"),
+        asyncpg.ConnectionDoesNotExistError("connection reset"),
+        True,
+    ]
+    logger, stream = _make_json_logger("test.processor.db_recovery")
+    processor = MessageProcessor(repository=repo, logger=logger)
+
+    raw = json.dumps(_valid_payload_dict()).encode("utf-8")
+    results = [
+        await processor.process_message("dsm/prod/app/interacao/tela", raw),
+        await processor.process_message("dsm/prod/app/interacao/tela", raw),
+        await processor.process_message("dsm/prod/app/interacao/tela", raw),
+    ]
+
+    assert results == [
+        ProcessingStatus.PERSISTENCE_ERROR,
+        ProcessingStatus.PERSISTENCE_ERROR,
+        ProcessingStatus.PERSISTED,
+    ]
+    events = [json.loads(line)["event"] for line in stream.getvalue().strip().splitlines()]
+    assert events == ["persistence_failed", "persistence_failed", "event_persisted"]
+
+
+async def test_processor_handles_concurrent_mixed_messages():
+    seen_ids: set[str] = set()
+    fail_id = str(uuid.uuid4())
+    dup_id = str(uuid.uuid4())
+    ok_ids = [str(uuid.uuid4()) for _ in range(5)]
+
+    repo = AsyncMock()
+
+    async def _concurrent_insert(event: TelemetryEvent) -> bool:
+        await asyncio.sleep(0.005)
+        if event.event_id == fail_id:
+            raise TimeoutError("transient lock timeout")
+        if event.event_id in seen_ids:
+            return False
+        seen_ids.add(event.event_id)
+        return True
+
+    repo.insert_event.side_effect = _concurrent_insert
+    logger, stream = _make_json_logger("test.processor.concurrent")
+    processor = MessageProcessor(repository=repo, logger=logger)
+
+    tasks = [
+        *[
+            processor.process_message(
+                "dsm/prod/app/interacao/tela",
+                json.dumps(_valid_payload_dict(event_id=eid)).encode("utf-8"),
+            )
+            for eid in ok_ids
+        ],
+        processor.process_message(
+            "dsm/prod/app/interacao/tela",
+            json.dumps(_valid_payload_dict(event_id=dup_id)).encode("utf-8"),
+        ),
+        processor.process_message(
+            "dsm/prod/app/interacao/tela",
+            json.dumps(_valid_payload_dict(event_id=dup_id)).encode("utf-8"),
+        ),
+        processor.process_message(
+            "dsm/prod/app/interacao/tela",
+            json.dumps(_valid_payload_dict(event_id=fail_id)).encode("utf-8"),
+        ),
+        processor.process_message("dsm/prod/app/interacao/tela", b"{malformed"),
+        processor.process_message("dsm/prod/totem/sensor/status", b'{"status":"online"}'),
+    ]
+
+    statuses = await asyncio.gather(*tasks)
+
+    assert statuses.count(ProcessingStatus.PERSISTED) == len(ok_ids) + 1
+    assert statuses.count(ProcessingStatus.DUPLICATE_IGNORED) == 1
+    assert statuses.count(ProcessingStatus.PERSISTENCE_ERROR) == 1
+    assert statuses.count(ProcessingStatus.DISCARDED) == 1
+    assert statuses.count(ProcessingStatus.STATUS_RECORDED) == 1
+    assert len(stream.getvalue().strip().splitlines()) == len(tasks)

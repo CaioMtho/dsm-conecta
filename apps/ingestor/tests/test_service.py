@@ -7,6 +7,7 @@ from typing import Self
 from unittest.mock import AsyncMock
 
 import aiomqtt
+import asyncpg
 import pytest
 from ingestor.config import IngestorConfig
 from ingestor.logging_config import JsonLogFormatter
@@ -416,3 +417,233 @@ async def test_service_stops_gracefully_during_reconnect_backoff():
 
     assert service.is_running is False
     repo.close.assert_awaited_once()
+
+
+@pytest.mark.parametrize("subscribe_return", [None, 1, [SimpleNamespace(is_failure=False, value=1)]])
+async def test_service_accepts_non_failure_suback_shapes(subscribe_return):
+    config = _make_config()
+    repo = AsyncMock()
+    logger, _ = _make_json_logger(f"test.service.suback_ok.{type(subscribe_return).__name__}")
+    processor = MessageProcessor(repository=repo, logger=logger)
+    stop_event = asyncio.Event()
+
+    async def _insert_and_stop(_event):
+        stop_event.set()
+        return True
+
+    repo.insert_event = AsyncMock(side_effect=_insert_and_stop)
+    fake_client = _FakeMqttClient(
+        messages=[_valid_message(VALID_EVENT_ID_1)],
+        subscribe_return=subscribe_return,
+        hold_open=True,
+    )
+    service = IngestorService(
+        config=config,
+        repository=repo,
+        processor=processor,
+        client_factory=lambda **_: fake_client,
+        logger=logger,
+    )
+
+    await service.run(stop_event=stop_event)
+
+    repo.insert_event.assert_awaited_once()
+
+
+async def test_service_stops_gracefully_during_initial_db_backoff_and_prefailed_stop():
+    config = _make_config(reconnect_initial_delay=5.0, reconnect_max_delay=10.0)
+    repo = AsyncMock()
+    logger, _ = _make_json_logger("test.service.db_stop_backoff")
+    failed_once = asyncio.Event()
+    client_factory = AsyncMock()
+
+    async def _failing_connect():
+        failed_once.set()
+        raise asyncpg.PostgresError("database unavailable")
+
+    repo.connect = AsyncMock(side_effect=_failing_connect)
+    service = IngestorService(
+        config=config,
+        repository=repo,
+        client_factory=client_factory,
+        logger=logger,
+    )
+
+    task = asyncio.create_task(service.run())
+    await asyncio.wait_for(failed_once.wait(), timeout=1.0)
+    await asyncio.sleep(0.02)
+
+    service.stop()
+    await asyncio.wait_for(task, timeout=1.0)
+
+    assert service.is_running is False
+    client_factory.assert_not_called()
+    repo.close.assert_awaited_once()
+
+    stop_event = asyncio.Event()
+
+    async def _fail_after_stop():
+        stop_event.set()
+        raise TimeoutError("db connect timeout")
+
+    repo.connect = AsyncMock(side_effect=_fail_after_stop)
+    service_prefailed = IngestorService(
+        config=config,
+        repository=repo,
+        client_factory=client_factory,
+        logger=logger,
+    )
+    await asyncio.wait_for(service_prefailed.run(stop_event=stop_event), timeout=1.0)
+    client_factory.assert_not_called()
+
+
+async def test_service_exits_without_retry_when_mqtt_error_occurs_after_stop():
+    config = _make_config(reconnect_initial_delay=5.0, reconnect_max_delay=10.0)
+    repo = AsyncMock()
+    logger, stream = _make_json_logger("test.service.stop_on_mqtt_err")
+    stop_event = asyncio.Event()
+
+    class _StopThenFailClient(_FakeMqttClient):
+        async def __aenter__(self):
+            stop_event.set()
+            raise aiomqtt.MqttError("disconnected during shutdown")
+
+    service = IngestorService(
+        config=config,
+        repository=repo,
+        client_factory=lambda **_: _StopThenFailClient(messages=[]),
+        logger=logger,
+    )
+
+    await asyncio.wait_for(service.run(stop_event=stop_event), timeout=1.0)
+
+    events = [json.loads(line)["event"] for line in stream.getvalue().strip().splitlines()]
+    assert "mqtt_connection_lost" not in events
+    repo.close.assert_awaited_once()
+
+
+async def test_service_reconnects_after_clean_message_stream_end():
+    config = _make_config()
+    repo = AsyncMock()
+    logger, _ = _make_json_logger("test.service.stream_eof")
+    stop_event = asyncio.Event()
+    persisted: list[str] = []
+
+    async def _track(event):
+        persisted.append(event.event_id)
+        if len(persisted) == 2:
+            stop_event.set()
+        return True
+
+    repo.insert_event = AsyncMock(side_effect=_track)
+    client_1 = _FakeMqttClient(messages=[_valid_message(VALID_EVENT_ID_1)], hold_open=False)
+    client_2 = _FakeMqttClient(messages=[_valid_message(VALID_EVENT_ID_2)], hold_open=True)
+    clients = iter([client_1, client_2])
+
+    service = IngestorService(
+        config=config,
+        repository=repo,
+        client_factory=lambda **_: next(clients),
+        logger=logger,
+    )
+
+    await asyncio.wait_for(service.run(stop_event=stop_event), timeout=1.0)
+
+    assert persisted == [VALID_EVENT_ID_1, VALID_EVENT_ID_2]
+    assert client_1.exited is True
+    assert client_2.exited is True
+
+
+async def test_service_caps_reconnect_backoff_and_resets_after_healthy_connection():
+    config = _make_config(reconnect_initial_delay=0.01, reconnect_max_delay=0.03)
+    repo = AsyncMock()
+    logger, stream = _make_json_logger("test.service.backoff_cap_reset")
+    stop_event = asyncio.Event()
+    persisted: list[str] = []
+
+    async def _track(event):
+        persisted.append(event.event_id)
+        if len(persisted) == 2:
+            stop_event.set()
+        return True
+
+    repo.insert_event = AsyncMock(side_effect=_track)
+
+    clients = iter(
+        [
+            _FakeMqttClient(messages=[], enter_error=aiomqtt.MqttError("fail 1")),
+            _FakeMqttClient(messages=[], enter_error=aiomqtt.MqttError("fail 2")),
+            _FakeMqttClient(messages=[], enter_error=aiomqtt.MqttError("fail 3")),
+            _FakeMqttClient(messages=[], enter_error=aiomqtt.MqttError("fail 4")),
+            _FakeMqttClient(
+                messages=[
+                    _valid_message(VALID_EVENT_ID_1),
+                    aiomqtt.MqttError("later drop after healthy connect"),
+                ]
+            ),
+            _FakeMqttClient(messages=[_valid_message(VALID_EVENT_ID_2)], hold_open=True),
+        ]
+    )
+
+    service = IngestorService(
+        config=config,
+        repository=repo,
+        client_factory=lambda **_: next(clients),
+        logger=logger,
+    )
+
+    await asyncio.wait_for(service.run(stop_event=stop_event), timeout=2.0)
+
+    assert persisted == [VALID_EVENT_ID_1, VALID_EVENT_ID_2]
+    logs = [json.loads(line) for line in stream.getvalue().strip().splitlines()]
+    delays = [entry["retry_in_seconds"] for entry in logs if entry["event"] == "mqtt_connection_lost"]
+    assert delays == [0.01, 0.02, 0.03, 0.03, 0.01]
+
+
+async def test_service_survives_transient_db_timeout_and_connection_drop_during_stream():
+    config = _make_config()
+    repo = AsyncMock()
+    logger, stream = _make_json_logger("test.service.db_transient")
+    stop_event = asyncio.Event()
+    attempts = 0
+
+    async def _flaky_insert(event):
+        nonlocal attempts
+        attempts += 1
+        if attempts == 1:
+            raise TimeoutError("db statement timeout")
+        if attempts == 2:
+            raise asyncpg.ConnectionDoesNotExistError("db connection dropped")
+        stop_event.set()
+        return True
+
+    repo.insert_event = AsyncMock(side_effect=_flaky_insert)
+    fake_client = _FakeMqttClient(
+        messages=[
+            _valid_message(VALID_EVENT_ID_1),
+            _valid_message(VALID_EVENT_ID_1),
+            _valid_message(VALID_EVENT_ID_2),
+        ],
+        hold_open=True,
+    )
+    created_clients = 0
+
+    def _single_client_factory(**_):
+        nonlocal created_clients
+        created_clients += 1
+        return fake_client
+
+    service = IngestorService(
+        config=config,
+        repository=repo,
+        client_factory=_single_client_factory,
+        logger=logger,
+    )
+
+    await asyncio.wait_for(service.run(stop_event=stop_event), timeout=1.0)
+
+    assert created_clients == 1
+    assert attempts == 3
+    events = [json.loads(line)["event"] for line in stream.getvalue().strip().splitlines()]
+    assert events.count("persistence_failed") == 2
+    assert events.count("event_persisted") == 1
