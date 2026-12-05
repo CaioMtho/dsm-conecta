@@ -4,6 +4,7 @@ import math
 import os
 import random
 import subprocess
+import threading
 import time
 import uuid
 from dataclasses import dataclass
@@ -153,8 +154,8 @@ def generate_event_row(
             [EventSource.APP_MOBILE, EventSource.APP_WEB, EventSource.APP_DESKTOP]
         )
         payload_dict = {
-            "screen": rng.choice(SCREENS),
-            "duration_ms": rng.randint(500, 12_000),
+            "screen_name": rng.choice(SCREENS),
+            "duration_seconds": round(rng.uniform(0.5, 12.0), 2),
         }
 
     return (
@@ -252,18 +253,19 @@ def load_tables(
 
         print(f"Lote {batch_idx + 1}/{total_batches} ({current_batch:,} linhas) inserido.")
 
-        with conn.cursor() as cur:
-            cur.execute("ANALYZE telemetry_events;")
-            cur.execute("ANALYZE telemetry_events_control;")
-            cur.execute("""
-                SELECT i::text
-                FROM show_chunks('telemetry_events', older_than => INTERVAL '14 days') i;
-            """)
-            chunks = [row[0] for row in cur.fetchall()]
-        conn.commit()
+    with conn.cursor() as cur:
+        cur.execute("ANALYZE telemetry_events;")
+        cur.execute("ANALYZE telemetry_events_control;")
+        cur.execute("""
+            SELECT i::text
+            FROM show_chunks('telemetry_events', older_than => INTERVAL '14 days') i;
+        """)
+        chunks = [row[0] for row in cur.fetchall()]
+    conn.commit()
 
     for chunk in chunks:
         with conn.cursor() as cur:
+            cur.execute("SET work_mem = '8MB';")
             cur.execute("SELECT compress_chunk(%s::regclass, if_not_compressed => true);", (chunk,))
         conn.commit()
 
@@ -328,9 +330,9 @@ def build_queries(now: datetime) -> list[tuple[str, str, str]]:
             "Q2_ranking_telas_25d",
             "Ranking de telas mais acessadas em 25 dias (inclui chunks comprimidos)",
             f"""
-            SELECT payload->>'screen' AS screen,
+            SELECT payload->>'screen_name' AS screen,
                    COUNT(*) AS views,
-                   AVG((payload->>'duration_ms')::numeric) AS avg_duration_ms
+                   AVG((payload->>'duration_seconds')::numeric) AS avg_duration_s
             FROM {{table}}
             WHERE category = 'interacao_tela'
               AND timestamp BETWEEN '{start_25d}' AND '{end_ts}'
@@ -338,18 +340,19 @@ def build_queries(now: datetime) -> list[tuple[str, str, str]]:
             ORDER BY views DESC;
             """,
         ),
-        (
-            "Q3_sessoes_unicas_25d",
-            "Contagem de sessões únicas por origem em 25 dias",
+                (
+            "Q3_sessoes_unicas_7d",
+            "Contagem de sessões únicas por origem na última semana (chunks ativos)",
             f"""
             SELECT source,
                    COUNT(DISTINCT session_id) AS unique_sessions
             FROM {{table}}
-            WHERE timestamp BETWEEN '{start_25d}' AND '{end_ts}'
+            WHERE timestamp BETWEEN '{start_7d}' AND '{end_ts}'
             GROUP BY source
             ORDER BY unique_sessions DESC;
             """,
         ),
+
     ]
 
 
@@ -361,20 +364,34 @@ def measure_table_query(
 ) -> tuple[list[float], float | None]:
     latencies_ms: list[float] = []
     cpu_samples: list[float] = []
+    stop_sampling = threading.Event()
+
+    def _poll_cpu() -> None:
+        while not stop_sampling.is_set():
+            cpu = sample_container_cpu(container_name)
+            if cpu is not None:
+                cpu_samples.append(cpu)
+            stop_sampling.wait(0.2)
+
     with conn.cursor() as cur:
         cur.execute(sql)
         cur.fetchall()
-        for i in range(iterations):
-            t0 = time.perf_counter()
-            cur.execute(sql)
-            cur.fetchall()
-            latencies_ms.append((time.perf_counter() - t0) * 1000.0)
-            if i in (0, iterations // 2):
-                cpu = sample_container_cpu(container_name)
-                if cpu is not None:
-                    cpu_samples.append(cpu)
+
+        sampler = threading.Thread(target=_poll_cpu, daemon=True)
+        sampler.start()
+        try:
+            for _ in range(iterations):
+                t0 = time.perf_counter()
+                cur.execute(sql)
+                cur.fetchall()
+                latencies_ms.append((time.perf_counter() - t0) * 1000.0)
+        finally:
+            stop_sampling.set()
+            sampler.join(timeout=6.0)
+
     avg_cpu = sum(cpu_samples) / len(cpu_samples) if cpu_samples else None
     return latencies_ms, avg_cpu
+
 
 
 def collect_disk_metrics(conn: psycopg.Connection) -> dict[str, int]:
@@ -528,15 +545,15 @@ def render_report(
         h_cpu = f"{s.hypertable_cpu_pct:.1f}%" if s.hypertable_cpu_pct is not None else "N/A"
         c_cpu = f"{s.control_cpu_pct:.1f}%" if s.control_cpu_pct is not None else "N/A"
         lines.append(
-            f"| {s.name} | TimescaleDB Hypertable | {s.hypertable_p50_ms:.2f} | "
+            f"| `{s.name}` | TimescaleDB Hypertable | {s.hypertable_p50_ms:.2f} | "
             f"{s.hypertable_p95_ms:.2f} | {s.hypertable_p99_ms:.2f} | {h_cpu} |"
         )
         lines.append(
-            f"| {s.name} | PostgreSQL Plano Controle | {s.control_p50_ms:.2f} | "
+            f"| `{s.name}` | PostgreSQL Plano Controle | {s.control_p50_ms:.2f} | "
             f"{s.control_p95_ms:.2f} | {s.control_p99_ms:.2f} | {c_cpu} |"
         )
 
-        lines.extend(
+    lines.extend(
         [
             "",
             "## 2. Uso de Disco e Política de Compressão (14 dias)",
@@ -565,23 +582,28 @@ def render_report(
             ),
             "",
             "## 3. Análise de Índices (`EXPLAIN ANALYZE`)",
-
             "",
-            "### Índice Atual: (timestamp DESC, category)",
-            "text", plans["timestamp_desc_category"], "",
+            "### Índice Atual: `(timestamp DESC, category)`",
+            "```text",
+            plans["timestamp_desc_category"],
+            "```",
             "",
-            "### Índice Alternativo (§6.4): (category, timestamp DESC)",
-            "text", plans["category_timestamp_desc"], "",
+            "### Índice Alternativo (§6.4): `(category, timestamp DESC)`",
+            "```text",
+            plans["category_timestamp_desc"],
+            "```",
             "",
-                        "## 4. Evidências Visuais",
+            "## 4. Evidências Visuais",
             "",
+            "![Comparativo de Latência](latencia_comparativa.png)",
             "",
-            "",
-            "",
+            "![Consumo de Armazenamento em Disco](armazenamento_comparativo.png)",
             "",
         ]
     )
+
     return "\n".join(lines)
+
 
 
 def run_benchmark(config: BenchmarkConfig) -> int:

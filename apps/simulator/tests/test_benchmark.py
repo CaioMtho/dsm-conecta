@@ -123,7 +123,7 @@ def test_build_queries_contains_expected_analytical_cases() -> None:
     assert names == [
         "Q1_janela_temporal_7d",
         "Q2_ranking_telas_25d",
-        "Q3_sessoes_unicas_25d",
+        "Q3_sessoes_unicas_7d",
     ]
     for _, _, sql in queries:
         formatted = sql.format(table="telemetry_events")
@@ -146,7 +146,21 @@ def test_generate_charts_and_render_report(tmp_path: Path) -> None:
             control_p99_ms=500.0,
             hypertable_cpu_pct=12.5,
             control_cpu_pct=68.0,
-        )
+        ),
+        QueryStats(
+            name="Q2_ranking_telas_25d",
+            description="Teste Q2",
+            hypertable_latencies_ms=[22.0, 25.0],
+            control_latencies_ms=[650.0, 700.0],
+            hypertable_p50_ms=23.5,
+            hypertable_p95_ms=24.8,
+            hypertable_p99_ms=25.0,
+            control_p50_ms=675.0,
+            control_p95_ms=697.5,
+            control_p99_ms=700.0,
+            hypertable_cpu_pct=18.0,
+            control_cpu_pct=74.0,
+        ),
     ]
     disk = {
         "hypertable_total_bytes": 40 * 1024 * 1024,
@@ -169,7 +183,15 @@ def test_generate_charts_and_render_report(tmp_path: Path) -> None:
     md = render_report(cfg, 1.2, 2.5, sample_stats, disk, plans)
     assert "APROVADO" in md
     assert "Q1_janela_temporal_7d" in md
+    assert "Q2_ranking_telas_25d" in md
     assert "14 dias" in md
+    assert md.count("## 2.") == 1
+    assert md.count("## 3.") == 1
+    assert md.count("## 4.") == 1
+    assert md.count("```text") == 2
+    assert "latencia_comparativa.png" in md
+    assert "armazenamento_comparativo.png" in md
+
 
 
 def test_run_benchmark_end_to_end_mocked(tmp_path: Path) -> None:
