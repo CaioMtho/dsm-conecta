@@ -216,17 +216,14 @@ class MetricsWebSocketManager:
             )
 
     async def _delayed_flush(self, client: WebSocketClient, delay: float) -> None:
-        try:
-            await asyncio.sleep(delay)
-            if client not in self._connections:
-                return
-            client.flush_task = None
-            if client.dirty:
-                client.dirty = False
-                if await self._send_metrics_update(client):
-                    client.last_update_sent = time.monotonic()
-        except asyncio.CancelledError:
-            raise
+        await asyncio.sleep(delay)
+        if client not in self._connections:
+            return
+        client.flush_task = None
+        if client.dirty:
+            client.dirty = False
+            if await self._send_metrics_update(client):
+                client.last_update_sent = time.monotonic()
 
     async def _send_metrics_update(self, client: WebSocketClient) -> bool:
         payload = self._build_snapshot_frame(
@@ -282,16 +279,13 @@ class MetricsWebSocketManager:
             return False
 
     async def _heartbeat_loop(self) -> None:
-        try:
-            while not self._stopped:
-                await asyncio.sleep(self._heartbeat_interval_seconds)
-                if not self._connections:
-                    continue
-                frame = {
-                    "type": "heartbeat",
-                    "generated_at": self._now_iso(),
-                }
-                for client in list(self._connections):
-                    await self._send_json_safe(client, frame)
-        except asyncio.CancelledError:
-            raise
+        while not self._stopped:
+            await asyncio.sleep(self._heartbeat_interval_seconds)
+            if not self._connections:
+                continue
+            frame = {
+                "type": "heartbeat",
+                "generated_at": self._now_iso(),
+            }
+            for client in list(self._connections):
+                await self._send_json_safe(client, frame)

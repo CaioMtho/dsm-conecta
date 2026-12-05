@@ -6,7 +6,6 @@ import json
 from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
-import pytest
 from gateway.config import GatewaySettings
 from gateway.dependencies import get_auth_service
 from gateway.main import create_app

@@ -175,17 +175,21 @@ def test_ws_admin_rejects_missing_invalid_expired_inactive_and_bad_window():
         )
 
         # Sem token -> 1008
-        with pytest.raises(WebSocketDisconnect) as exc_missing:
-            with client.websocket_connect("/api/v1/ws/metrics?window=5m") as ws:
-                ws.receive_json()
+        with (
+            pytest.raises(WebSocketDisconnect) as exc_missing,
+            client.websocket_connect("/api/v1/ws/metrics?window=5m") as ws,
+        ):
+            ws.receive_json()
         assert exc_missing.value.code == 1008
 
         # Token inválido -> 1008
-        with pytest.raises(WebSocketDisconnect) as exc_invalid:
-            with client.websocket_connect(
+        with (
+            pytest.raises(WebSocketDisconnect) as exc_invalid,
+            client.websocket_connect(
                 "/api/v1/ws/metrics?window=5m&token=invalid.jwt.token"
-            ) as ws:
-                ws.receive_json()
+            ) as ws,
+        ):
+            ws.receive_json()
         assert exc_invalid.value.code == 1008
 
         # Token expirado -> 1008
@@ -201,35 +205,43 @@ def test_ws_admin_rejects_missing_invalid_expired_inactive_and_bad_window():
             settings.jwt_secret.get_secret_value(),
             algorithm="HS256",
         )
-        with pytest.raises(WebSocketDisconnect) as exc_expired:
-            with client.websocket_connect(
+        with (
+            pytest.raises(WebSocketDisconnect) as exc_expired,
+            client.websocket_connect(
                 f"/api/v1/ws/metrics?window=5m&token={expired_token}"
-            ) as ws:
-                ws.receive_json()
+            ) as ws,
+        ):
+            ws.receive_json()
         assert exc_expired.value.code == 1008
 
         # Janela inválida -> 1008
-        with pytest.raises(WebSocketDisconnect) as exc_window:
-            with client.websocket_connect(
+        with (
+            pytest.raises(WebSocketDisconnect) as exc_window,
+            client.websocket_connect(
                 f"/api/v1/ws/metrics?window=99m&token={coord_token}"
-            ) as ws:
-                ws.receive_json()
+            ) as ws,
+        ):
+            ws.receive_json()
         assert exc_window.value.code == 1008
 
         # Usuário inativo -> 1008
         assert client.portal is not None
         client.portal.call(lambda: repo.update_user(editor_id, is_active=False))
-        with pytest.raises(WebSocketDisconnect) as exc_inactive:
-            with client.websocket_connect(
+        with (
+            pytest.raises(WebSocketDisconnect) as exc_inactive,
+            client.websocket_connect(
                 f"/api/v1/ws/metrics?window=5m&token={editor_token}"
-            ) as ws:
-                ws.receive_json()
+            ) as ws,
+        ):
+            ws.receive_json()
         assert exc_inactive.value.code == 1008
 
         # Public WS também rejeita janela inválida com 1008
-        with pytest.raises(WebSocketDisconnect) as exc_pub_window:
-            with client.websocket_connect("/api/v1/ws/public-metrics?window=2h") as ws:
-                ws.receive_json()
+        with (
+            pytest.raises(WebSocketDisconnect) as exc_pub_window,
+            client.websocket_connect("/api/v1/ws/public-metrics?window=2h") as ws,
+        ):
+            ws.receive_json()
         assert exc_pub_window.value.code == 1008
 
 
@@ -318,7 +330,7 @@ def test_ws_admin_receives_coalesced_updates_and_immediate_anomaly_alert():
 
 
 def test_ws_public_applies_rn08_suppression_and_omits_anomaly_alert():
-    app, settings, auth_service, _ = _build_ws_test_app(
+    app, _settings, _auth_service, _ = _build_ws_test_app(
         ws_coalesce_ms=20,
         anomaly_min_buckets=2,
         anomaly_zero_baseline_min_count=3,
