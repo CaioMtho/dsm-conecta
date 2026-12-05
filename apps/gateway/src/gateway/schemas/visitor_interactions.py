@@ -28,9 +28,9 @@ class ContactMessageCreate(BaseModel):
     subject: str = Field(min_length=3, max_length=150)
     message: str = Field(min_length=10, max_length=2000)
 
-    @field_validator("sender_name", mode="before")
+    @field_validator("sender_name", "sender_email", mode="before")
     @classmethod
-    def _normalize_optional_name(cls, value: object) -> object:
+    def _normalize_optional_text(cls, value: object) -> object:
         if isinstance(value, str):
             stripped = value.strip()
             return stripped or None

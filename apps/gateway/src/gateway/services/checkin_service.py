@@ -26,6 +26,12 @@ def default_utc_clock() -> datetime:
     return datetime.now(UTC)
 
 
+def _to_utc(dt: datetime) -> datetime:
+    if dt.tzinfo is None or dt.utcoffset() is None:
+        raise ValueError("Datetime must be timezone-aware.")
+    return dt.astimezone(UTC)
+
+
 def haversine_distance_meters(
     lat1: float,
     lon1: float,
@@ -69,9 +75,9 @@ class EventCheckinService:
                 message="Evento não encontrado.",
             )
 
-        now_utc = self._clock().astimezone(UTC)
-        starts_at = event.starts_at.astimezone(UTC)
-        ends_at = event.ends_at.astimezone(UTC)
+        now_utc = _to_utc(self._clock())
+        starts_at = _to_utc(event.starts_at)
+        ends_at = _to_utc(event.ends_at)
         if not (starts_at <= now_utc <= ends_at):
             raise AppError(
                 status_code=422,
@@ -107,7 +113,6 @@ class EventCheckinService:
                 event.latitude,
                 event.longitude,
             )
-            rounded_distance = round(raw_distance, 2)
             if raw_distance > MAX_CHECKIN_DISTANCE_METERS:
                 raise AppError(
                     status_code=422,
@@ -116,13 +121,13 @@ class EventCheckinService:
                         "Localização fora do raio máximo permitido para check-in."
                     ),
                     details={
-                        "distance_meters": rounded_distance,
+                        "distance_meters": math.ceil(raw_distance * 100) / 100,
                         "max_distance_meters": MAX_CHECKIN_DISTANCE_METERS,
                     },
                 )
             latitude = payload.latitude
             longitude = payload.longitude
-            distance_meters = rounded_distance
+            distance_meters = round(raw_distance, 2)
 
         created = await self._repo.create_checkin(
             event_id=event.id,
