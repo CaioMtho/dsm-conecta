@@ -1,15 +1,22 @@
 from __future__ import annotations
 
+import asyncio
 import importlib.util
 import json
+import logging
 import sys
+import time
+import tomllib
+from contextlib import asynccontextmanager
 from pathlib import Path
 
+import httpx
 import pytest
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 SCRIPT_PATH = REPO_ROOT / "apps" / "gateway" / "scripts" / "measure_latency.py"
 MAKEFILE_PATH = REPO_ROOT / "Makefile"
+GATEWAY_PYPROJECT_PATH = REPO_ROOT / "apps" / "gateway" / "pyproject.toml"
 
 
 def _load_script_module():
@@ -152,3 +159,138 @@ async def test_run_benchmark_generates_json_and_markdown_reports(tmp_path: Path)
 def test_derive_ws_url(base_url: str, expected_ws: str):
     mod = _load_script_module()
     assert mod.derive_ws_url(base_url) == expected_ws
+
+
+def test_gateway_pyproject_declares_websockets_explicitly():
+    data = tomllib.loads(GATEWAY_PYPROJECT_PATH.read_text(encoding="utf-8"))
+    dev_deps = data.get("dependency-groups", {}).get("dev", [])
+    runtime_deps = data.get("project", {}).get("dependencies", [])
+    all_deps = [*runtime_deps, *dev_deps]
+    assert any(dep.lower().startswith("websockets") for dep in all_deps)
+
+
+async def test_measure_ws_mqtt_latency_fails_immediately_when_receiver_crashes(
+    monkeypatch: pytest.MonkeyPatch,
+):
+    mod = _load_script_module()
+
+    class BrokenWS:
+        def __init__(self) -> None:
+            self.calls = 0
+
+        async def recv(self) -> str:
+            self.calls += 1
+            if self.calls == 1:
+                return json.dumps({"type": "snapshot", "data": {"event_checkins": {}}})
+            await asyncio.sleep(0.02)
+            raise RuntimeError("ws receiver crashed")
+
+    @asynccontextmanager
+    async def fake_ws_connect(*_args, **_kwargs):
+        yield BrokenWS()
+
+    class FakeMqtt:
+        async def publish(self, *_args, **_kwargs) -> None:
+            return None
+
+    @asynccontextmanager
+    async def fake_mqtt_client(*_args, **_kwargs):
+        yield FakeMqtt()
+
+    monkeypatch.setattr(mod.websockets, "connect", fake_ws_connect)
+    monkeypatch.setattr(mod.aiomqtt, "Client", fake_mqtt_client)
+
+    cfg = mod.BenchmarkConfig(
+        base_url="http://127.0.0.1:80",
+        ws_url="ws://127.0.0.1:80",
+        email="coordenacao@fatec.sp.gov.br",
+        password="Admin@DSM2026",
+        mqtt_host="127.0.0.1",
+        mqtt_port=1883,
+        mqtt_user="simulator_user",
+        mqtt_password="simulator_pass_dev",
+        mqtt_topic="dsm/prod/totem/presenca/evento",
+        events=5,
+        interval_ms=0.0,
+        http_requests=1,
+        concurrency=1,
+        endpoints=("/api/v1/admin/metrics/realtime",),
+        output_dir=Path("docs/reports"),
+        ws_timeout=10.0,
+    )
+
+    t0 = time.perf_counter()
+    with pytest.raises(RuntimeError, match="ws receiver crashed"):
+        await mod.measure_ws_mqtt_latency(cfg, "jwt-token")
+    elapsed = time.perf_counter() - t0
+    assert elapsed < 2.0
+
+
+async def test_measure_http_latency_logs_warning_when_course_cleanup_not_204(
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+):
+    mod = _load_script_module()
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.method == "GET" and request.url.path == "/api/v1/course":
+            # Primeira chamada de probe retorna 404; requisições do benchmark retornam 200
+            if not getattr(handler, "seeded", False):
+                return httpx.Response(404)
+            return httpx.Response(200, json={})
+        if request.method == "POST" and request.url.path == "/api/v1/admin/course":
+            handler.seeded = True  # type: ignore[attr-defined]
+            return httpx.Response(201, json={"id": "course-123"})
+        if request.method == "DELETE" and request.url.path == "/api/v1/admin/course/course-123":
+            return httpx.Response(500)
+        return httpx.Response(200)
+
+    transport = httpx.MockTransport(handler)
+    original_async_client = mod.httpx.AsyncClient
+
+    def client_factory(**kwargs):
+        kwargs["transport"] = transport
+        return original_async_client(**kwargs)
+
+    monkeypatch.setattr(mod.httpx, "AsyncClient", client_factory)
+
+    cfg = mod.BenchmarkConfig(
+        base_url="http://testserver",
+        ws_url="ws://testserver",
+        email="coordenacao@fatec.sp.gov.br",
+        password="Admin@DSM2026",
+        mqtt_host="127.0.0.1",
+        mqtt_port=1883,
+        mqtt_user="simulator_user",
+        mqtt_password="simulator_pass_dev",
+        mqtt_topic="dsm/prod/totem/presenca/evento",
+        events=1,
+        interval_ms=0.0,
+        http_requests=2,
+        concurrency=2,
+        endpoints=("/api/v1/course",),
+        output_dir=Path("docs/reports"),
+        ws_timeout=5.0,
+    )
+
+    with caplog.at_level(logging.WARNING, logger="measure_latency"):
+        result = await mod.measure_http_latency(cfg, "jwt-token")
+    assert result.passed is True
+    assert any("HTTP 500" in rec.message for rec in caplog.records)
+
+
+def test_main_handles_expected_cli_and_runtime_errors(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+):
+    mod = _load_script_module()
+
+    assert mod.main(["--events", "0"]) == 2
+    assert "--events" in capsys.readouterr().err
+
+    async def failing_execute(_cfg):
+        raise httpx.ConnectError("connection refused")
+
+    monkeypatch.setattr(mod, "execute_benchmark", failing_execute)
+    assert mod.main(["--events", "1", "--http-requests", "1"]) == 1
+    assert "connection refused" in capsys.readouterr().err

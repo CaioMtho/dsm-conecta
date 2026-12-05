@@ -15,6 +15,7 @@ from gateway.schemas.auth import AdminUserCreate
 from gateway.security import create_access_token
 from gateway.services.auth_service import AuthService
 from gateway.ws import MetricsWebSocketManager, build_public_snapshot
+from gateway.ws.router import _close_policy_violation, _truncate_close_reason
 from schemas import EventCategory, EventSource, TelemetryEvent
 from starlette.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
@@ -561,3 +562,236 @@ def test_build_public_snapshot_suppresses_below_10_and_preserves_10_or_more():
     assert "backend_dados" not in high_pub.quiz_distribution
     assert high_pub.quiz_distribution["frontend_mobile"].count == 10
     assert high_pub.quiz_distribution["frontend_mobile"].percentage == 100.0
+
+
+def test_ws_coalescing_prevents_concurrent_sends_and_clears_flush_task():
+    async def _run():
+        now = datetime(2026, 12, 5, 18, 0, 0, tzinfo=UTC)
+        engine = RealtimeAnalyticsEngine(clock=lambda: now)
+        manager = MetricsWebSocketManager(
+            engine=engine,
+            coalesce_interval_seconds=0.1,
+            heartbeat_interval_seconds=30.0,
+            clock=lambda: now,
+        )
+
+        class SlowWS:
+            def __init__(self) -> None:
+                self.sent: list[dict] = []
+                self.in_send = 0
+                self.max_concurrent_sends = 0
+
+            async def send_json(self, payload: dict) -> None:
+                self.in_send += 1
+                self.max_concurrent_sends = max(self.max_concurrent_sends, self.in_send)
+                try:
+                    if payload.get("type") == "metrics_update":
+                        await asyncio.sleep(0.05)
+                    self.sent.append(payload)
+                finally:
+                    self.in_send -= 1
+
+        ws = SlowWS()
+        await manager.start()
+        try:
+            client = await manager.connect(ws, window="5m", is_public=False)
+
+            ev1 = _make_event(now=now)
+            engine.ingest(ev1)
+            t1 = asyncio.create_task(manager.on_analytics_event(ev1, None))
+            await asyncio.sleep(0.01)
+
+            # Evento chega enquanto o primeiro envio ainda está em voo
+            ev2 = _make_event(now=now)
+            engine.ingest(ev2)
+            t2 = asyncio.create_task(manager.on_analytics_event(ev2, None))
+            await asyncio.gather(t1, t2)
+
+            assert ws.max_concurrent_sends == 1
+            await asyncio.sleep(0.22)
+            updates = [m for m in ws.sent if m["type"] == "metrics_update"]
+            assert len(updates) == 2
+            assert updates[-1]["data"]["total_events"] == 2
+            assert client.flush_task is None
+        finally:
+            await manager.stop()
+
+    asyncio.run(_run())
+
+
+def test_ws_parallel_broadcast_times_out_stalled_client_and_reuses_cached_payload(
+    monkeypatch: pytest.MonkeyPatch,
+):
+    async def _run():
+        now = datetime(2026, 12, 5, 18, 0, 0, tzinfo=UTC)
+        engine = RealtimeAnalyticsEngine(clock=lambda: now)
+        manager = MetricsWebSocketManager(
+            engine=engine,
+            coalesce_interval_seconds=0.05,
+            heartbeat_interval_seconds=30.0,
+            send_timeout_seconds=0.05,
+            clock=lambda: now,
+        )
+
+        snapshot_calls = 0
+        original_get_snapshot = engine.get_snapshot
+
+        def counting_get_snapshot(window: str = "5m", *, top_limit: int = 10):
+            nonlocal snapshot_calls
+            snapshot_calls += 1
+            return original_get_snapshot(window, top_limit=top_limit)
+
+        monkeypatch.setattr(engine, "get_snapshot", counting_get_snapshot)
+
+        class FastWS:
+            def __init__(self) -> None:
+                self.sent: list[dict] = []
+
+            async def send_json(self, payload: dict) -> None:
+                self.sent.append(payload)
+
+        class StalledAfterSnapshotWS:
+            def __init__(self) -> None:
+                self.sent: list[dict] = []
+
+            async def send_json(self, payload: dict) -> None:
+                if payload.get("type") == "snapshot":
+                    self.sent.append(payload)
+                    return
+                await asyncio.sleep(1.0)
+
+        fast1 = FastWS()
+        fast2 = FastWS()
+        stalled = StalledAfterSnapshotWS()
+
+        await manager.start()
+        try:
+            await manager.connect(fast1, window="5m", is_public=False)
+            await manager.connect(fast2, window="5m", is_public=False)
+            await manager.connect(stalled, window="5m", is_public=False)
+            assert manager.active_connections_count == 3
+
+            snapshot_calls = 0
+            ev = _make_event(now=now)
+            engine.ingest(ev)
+            await manager.on_analytics_event(ev, None)
+
+            # Dois clientes com mesma chave (window, top_limit, is_public) + 1 stalled compartilham cache
+            assert snapshot_calls == 1
+            assert manager.active_connections_count == 2
+            assert len([m for m in fast1.sent if m["type"] == "metrics_update"]) == 1
+            assert len([m for m in fast2.sent if m["type"] == "metrics_update"]) == 1
+        finally:
+            await manager.stop()
+
+    asyncio.run(_run())
+
+
+def test_ws_close_reason_truncates_to_123_utf8_bytes_and_suppresses_disconnect():
+    long_utf8 = "Motivo inválido: " + ("çãéê" * 40)
+    truncated = _truncate_close_reason(long_utf8)
+    assert len(truncated.encode("utf-8")) <= 123
+
+    async def _run():
+        class DisconnectingWS:
+            async def accept(self) -> None:
+                return None
+
+            async def close(self, *, code: int, reason: str) -> None:
+                assert code == 1008
+                assert len(reason.encode("utf-8")) <= 123
+                raise WebSocketDisconnect(code=1008)
+
+        await _close_policy_violation(DisconnectingWS(), long_utf8)  # type: ignore[arg-type]
+
+        class BrokenAcceptWS:
+            async def accept(self) -> None:
+                raise RuntimeError("already closed")
+
+            async def close(self, *, code: int, reason: str) -> None:
+                raise AssertionError("não deve chamar close se accept falhou")
+
+        await _close_policy_violation(BrokenAcceptWS(), "erro")  # type: ignore[arg-type]
+
+    asyncio.run(_run())
+
+
+def test_ws_edge_cases_https_enforcement_top_limit_role_and_public_suppressed_snapshot():
+    # (a) require_https_admin=True rejeita ws:// (1008) e aceita X-Forwarded-Proto: https
+    https_app, https_settings, https_auth, https_repo = _build_ws_test_app(
+        require_https_admin=True
+    )
+    with TestClient(https_app) as client:
+        coord_token, _, _ = _seed_admin_and_editor(
+            client, https_auth, https_repo, https_settings
+        )
+        with (
+            pytest.raises(WebSocketDisconnect) as exc_http_ws,
+            client.websocket_connect(
+                f"/api/v1/ws/metrics?window=5m&token={coord_token}"
+            ) as ws,
+        ):
+            ws.receive_json()
+        assert exc_http_ws.value.code == 1008
+
+        with client.websocket_connect(
+            f"/api/v1/ws/metrics?window=5m&token={coord_token}",
+            headers={"X-Forwarded-Proto": "https"},
+        ) as ws:
+            snap = ws.receive_json()
+            assert snap["type"] == "snapshot"
+
+    # (b) top_limit fora de 1..50 -> 1008, role sem permissão -> 1008
+    # (c) public-metrics com active_visitors < 10 via ASGI -> null + suppressed_below_threshold: true
+    app, settings, auth_service, repo = _build_ws_test_app()
+    with TestClient(app) as client:
+        coord_token, _, _ = _seed_admin_and_editor(client, auth_service, repo, settings)
+
+        for bad_limit in (0, 51):
+            with (
+                pytest.raises(WebSocketDisconnect) as exc_limit,
+                client.websocket_connect(
+                    f"/api/v1/ws/metrics?window=5m&top_limit={bad_limit}&token={coord_token}"
+                ) as ws,
+            ):
+                ws.receive_json()
+            assert exc_limit.value.code == 1008
+
+        visitor_user = client.portal.call(
+            repo.create_user,
+            email="visitor@fatec.sp.gov.br",
+            name="Visitante",
+            password_hash="hash",
+            role="visitante",
+        )
+        visitor_token, _ = create_access_token(
+            user_id=visitor_user.id,
+            email=visitor_user.email,
+            role="visitante",
+            secret=settings.jwt_secret.get_secret_value(),
+            expires_minutes=60,
+        )
+        with (
+            pytest.raises(WebSocketDisconnect) as exc_role,
+            client.websocket_connect(
+                f"/api/v1/ws/metrics?window=5m&token={visitor_token}"
+            ) as ws,
+        ):
+            ws.receive_json()
+        assert exc_role.value.code == 1008
+
+        # Public WS com < 10 visitantes via ASGI
+        now = datetime.now(UTC)
+        consumer = app.state.mqtt_consumer
+        for _ in range(4):
+            client.portal.call(
+                consumer.handle_message,
+                "dsm/prod/app/interacao/tela",
+                _make_event(now=now, session_id=str(uuid4())).model_dump_json(),
+            )
+        with client.websocket_connect("/api/v1/ws/public-metrics?window=5m") as ws:
+            snap = ws.receive_json()
+            assert snap["type"] == "snapshot"
+            assert snap["data"]["active_visitors"] is None
+            assert snap["data"]["suppressed_below_threshold"] is True
+            assert snap["data"]["total_events"] is None

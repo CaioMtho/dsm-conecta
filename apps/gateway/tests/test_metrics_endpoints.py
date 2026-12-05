@@ -9,11 +9,15 @@ from uuid import uuid4
 from gateway.config import GatewaySettings
 from gateway.dependencies import get_auth_service
 from gateway.main import create_app
-from gateway.repositories.metrics_repo import HistoricalMetricRow, MetricsRepository
+from gateway.repositories.metrics_repo import (
+    DEFAULT_MAX_METRIC_ROWS,
+    HistoricalMetricRow,
+    MetricsRepository,
+)
 from gateway.routers.metrics import get_metrics_service
 from gateway.schemas.auth import AdminUserCreate
 from gateway.services.auth_service import AuthService
-from gateway.services.metrics_service import MetricsService
+from gateway.services.metrics_service import MetricsService, _sanitize_csv_cell
 from httpx import ASGITransport, AsyncClient
 from schemas import EventCategory, EventSource, TelemetryEvent
 
@@ -558,3 +562,137 @@ async def test_metrics_openapi_contract(client: AsyncClient):
         "ExportMetricsJsonResponse",
     ):
         assert "example" in schemas[name], f"Falta example em {name}"
+
+
+def test_sanitize_csv_cell_protects_against_formula_injection():
+    for dangerous in (
+        "=SUM(A1:A2)",
+        "+cmd|' /C calc'!A0",
+        "-2+3",
+        "@SUM(1+1)",
+        "\t=1+1",
+        "\r=1+1",
+        " =1+1",
+        "   -cmd",
+    ):
+        assert _sanitize_csv_cell(dangerous) == f"'{dangerous}"
+
+    for safe in ("", "/projects", "app_mobile", "interacao_tela", "42"):
+        assert _sanitize_csv_cell(safe) == safe
+
+
+async def test_export_csv_sanitizes_formula_injection_and_streams(
+    seeded_app,
+    test_settings: GatewaySettings,
+):
+    now = datetime(2026, 12, 5, 18, 0, 0, tzinfo=UTC)
+    malicious_rows = [
+        HistoricalMetricRow(
+            bucket=now - timedelta(hours=1),
+            category="interacao_tela",
+            source="app_mobile",
+            screen_name="=HYPERLINK(\"http://evil\", \"click\")",
+            event_ref_id=" +1+1",
+            quiz_profile="@evil",
+            event_count=15,
+            visitor_count_sum=0,
+            avg_duration_seconds=1.5,
+        )
+    ]
+    repo = FakeMetricsRepo(malicious_rows)
+    seeded_app.dependency_overrides[get_metrics_service] = lambda: MetricsService(
+        repo=repo, clock=lambda: now
+    )
+
+    transport = ASGITransport(app=seeded_app, raise_app_exceptions=False)
+    async with AsyncClient(transport=transport, base_url="http://testserver") as ac:
+        headers = await _login_headers(
+            ac,
+            test_settings.admin_initial_email,
+            test_settings.admin_initial_password.get_secret_value(),
+        )
+        csv_resp = await ac.get(
+            "/api/v1/admin/metrics/export",
+            params={"format": "csv", "granularity": "hour"},
+            headers=headers,
+        )
+        assert csv_resp.status_code == 200
+        rows = list(csv.reader(io.StringIO(csv_resp.text)))
+        assert len(rows) == 2
+        assert rows[1][3].startswith("'=HYPERLINK(")
+        assert rows[1][4].startswith("' +1+1")
+        assert rows[1][5] == "'@evil"
+
+
+async def test_metrics_repository_applies_defensive_row_limit():
+    pool = CapturingPool()
+    repo = MetricsRepository(pool, max_rows=500)  # type: ignore[arg-type]
+    now = datetime(2026, 12, 5, 18, 0, 0, tzinfo=UTC)
+    start = now - timedelta(hours=24)
+
+    await repo.query_historical_metrics(granularity="hour", from_dt=start, to_dt=now)
+    sql_hist, args_hist = pool.queries[-1]
+    assert "LIMIT" in sql_hist
+    assert 500 in args_hist
+
+    default_repo = MetricsRepository(pool)  # type: ignore[arg-type]
+    await default_repo.query_aggregated_metrics(
+        granularity="day", from_dt=start, to_dt=now, min_group_size=10
+    )
+    sql_agg, args_agg = pool.queries[-1]
+    assert "LIMIT" in sql_agg
+    assert DEFAULT_MAX_METRIC_ROWS in args_agg
+
+
+async def test_admin_metrics_enforce_https_when_enabled(
+    users_repo,
+    fake_pool,
+):
+    https_settings = GatewaySettings(
+        jwt_secret="https-test-secret-key-with-more-than-32-bytes",
+        admin_initial_password="HardenedPassword@2026",
+        require_https_admin=True,
+    )
+    https_auth_service = AuthService(users_repo=users_repo, settings=https_settings)
+    await https_auth_service.ensure_initial_admin()
+
+    now = datetime(2026, 12, 5, 18, 0, 0, tzinfo=UTC)
+    repo = FakeMetricsRepo(_sample_rows(now))
+
+    https_app = create_app(settings=https_settings, init_db=False)
+    https_app.state.db_pool = fake_pool
+    https_app.dependency_overrides[get_auth_service] = lambda: https_auth_service
+    https_app.dependency_overrides[get_metrics_service] = lambda: MetricsService(
+        repo=repo, clock=lambda: now
+    )
+
+    async with AsyncClient(
+        transport=ASGITransport(app=https_app, raise_app_exceptions=False),
+        base_url="http://testserver",
+    ) as ac:
+        login_resp = await ac.post(
+            "/api/v1/auth/login",
+            headers={"X-Forwarded-Proto": "https"},
+            json={
+                "email": https_settings.admin_initial_email,
+                "password": https_settings.admin_initial_password.get_secret_value(),
+            },
+        )
+        assert login_resp.status_code == 200
+        token = login_resp.json()["access_token"]
+        auth_headers = {"Authorization": f"Bearer {token}"}
+
+        for path in (
+            "/api/v1/admin/metrics/realtime",
+            "/api/v1/admin/metrics/historical",
+            "/api/v1/admin/metrics/export?format=json",
+        ):
+            blocked = await ac.get(path, headers=auth_headers)
+            assert blocked.status_code == 403
+            assert blocked.json()["error"]["code"] == "https_required"
+
+            allowed = await ac.get(
+                path,
+                headers={**auth_headers, "X-Forwarded-Proto": "https"},
+            )
+            assert allowed.status_code == 200
