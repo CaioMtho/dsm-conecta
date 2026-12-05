@@ -24,6 +24,7 @@ from gateway.errors import register_exception_handlers
 from gateway.repositories.users_repo import UsersRepository
 from gateway.routers import auth as auth_router
 from gateway.routers import health as health_router
+from gateway.routers import visitor_interactions as visitor_interactions_router
 from gateway.security import get_dummy_password_hash
 from gateway.services.auth_service import AuthService
 
@@ -128,6 +129,7 @@ def create_app(
     register_exception_handlers(application)
     application.include_router(health_router.router)
     application.include_router(auth_router.router)
+    application.include_router(visitor_interactions_router.router)
     return application
 
 
