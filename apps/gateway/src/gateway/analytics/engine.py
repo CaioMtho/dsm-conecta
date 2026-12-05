@@ -324,7 +324,7 @@ class RealtimeAnalyticsEngine:
             moving_average=mu,
             std_dev=sigma,
             z_score=z_score,
-            threshold=self._anomaly_zscore_threshold,
+            threshold=alert_threshold,
             is_anomaly=is_anomaly,
         )
         return status, reason, alert_threshold, current_bucket
