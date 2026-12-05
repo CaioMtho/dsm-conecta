@@ -4,7 +4,7 @@ import asyncio
 import json
 import logging
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Self
 from uuid import uuid4
 
@@ -341,3 +341,130 @@ async def test_consumer_payload_decoding_alert_forwarding_and_listener_removal(
     assert len(alerts_emitted) == 1
     assert alerts_emitted[0].reason == "spike_from_zero_baseline"
     assert consumer.status == "down"
+
+
+async def test_consumer_clean_disconnect_sets_down_logs_and_applies_exponential_backoff(
+    caplog: pytest.LogCaptureFixture,
+):
+    now = datetime(2026, 11, 22, 18, 0, 0, tzinfo=UTC)
+    engine = RealtimeAnalyticsEngine(clock=lambda: now)
+    stop_event = asyncio.Event()
+    delays: list[float] = []
+    statuses_during_wait: list[str] = []
+    attempts = 0
+
+    consumer: MqttAnalyticsConsumer
+
+    async def fake_wait(ev: asyncio.Event, delay: float) -> None:
+        delays.append(delay)
+        statuses_during_wait.append(consumer.status)
+        if len(delays) >= 7:
+            ev.set()
+
+    def client_factory(**kwargs):
+        nonlocal attempts
+        attempts += 1
+        if attempts >= 10:
+            stop_event.set()
+        return FakeMqttClient(messages=[])
+
+    consumer = MqttAnalyticsConsumer(
+        engine=engine,
+        host="broker",
+        port=1883,
+        username="gateway_user",
+        password="secret",
+        client_factory=client_factory,
+        wait_fn=fake_wait,
+    )
+
+    with caplog.at_level(logging.WARNING, logger="gateway.analytics.mqtt_consumer"):
+        await consumer.run(stop_event=stop_event)
+
+    assert delays == [1.0, 2.0, 4.0, 8.0, 16.0, 30.0, 30.0]
+    assert statuses_during_wait == ["down"] * 7
+    assert consumer.status == "down"
+
+    warning_logs = [
+        json.loads(record.getMessage())
+        for record in caplog.records
+        if record.levelno == logging.WARNING
+    ]
+    assert len(warning_logs) == 7
+    assert [entry["retry_in_seconds"] for entry in warning_logs] == delays
+
+
+async def test_consumer_run_sets_status_down_on_unexpected_exception():
+    now = datetime(2026, 11, 22, 18, 0, 0, tzinfo=UTC)
+    engine = RealtimeAnalyticsEngine(clock=lambda: now)
+    statuses: list[str] = []
+
+    class ExplodingMessagesClient(FakeMqttClient):
+        @property
+        def messages(self):
+            async def _gen():
+                raise RuntimeError("falha inesperada no iterador")
+                yield  # pragma: no cover
+
+            return _gen()
+
+    consumer = MqttAnalyticsConsumer(
+        engine=engine,
+        host="broker",
+        port=1883,
+        client_factory=lambda **kw: ExplodingMessagesClient(),
+        on_status_change=statuses.append,
+    )
+
+    with pytest.raises(RuntimeError, match="falha inesperada no iterador"):
+        await consumer.run(stop_event=asyncio.Event())
+
+    assert statuses == ["up", "down"]
+    assert consumer.status == "down"
+
+
+async def test_consumer_logs_debug_for_out_of_window_timestamps_and_stays_silent_for_duplicates(
+    caplog: pytest.LogCaptureFixture,
+):
+    now = datetime(2026, 11, 22, 18, 0, 0, tzinfo=UTC)
+    engine = RealtimeAnalyticsEngine(clock=lambda: now)
+    consumer = MqttAnalyticsConsumer(
+        engine=engine,
+        host="broker",
+        port=1883,
+    )
+
+    dup_id = str(uuid4())
+    old_id = str(uuid4())
+    future_id = str(uuid4())
+    topic = "dsm/prod/app/interacao/tela"
+
+    with caplog.at_level(logging.DEBUG, logger="gateway.analytics.mqtt_consumer"):
+        assert await consumer.handle_message(
+            topic, _valid_event_json(now=now, event_id=dup_id)
+        ) is True
+        assert await consumer.handle_message(
+            topic, _valid_event_json(now=now, event_id=dup_id)
+        ) is False
+        assert caplog.records == []
+
+        assert await consumer.handle_message(
+            topic,
+            _valid_event_json(now=now - timedelta(seconds=3601), event_id=old_id),
+        ) is False
+        assert await consumer.handle_message(
+            topic,
+            _valid_event_json(now=now + timedelta(seconds=61), event_id=future_id),
+        ) is False
+
+    assert len(caplog.records) == 2
+    assert all(record.levelno == logging.DEBUG for record in caplog.records)
+    entries = [json.loads(record.getMessage()) for record in caplog.records]
+    assert entries[0]["event"] == "mqtt_event_discarded_timestamp"
+    assert entries[0]["topic"] == topic
+    assert entries[0]["event_id"] == old_id
+    assert entries[0]["reason"] == "timestamp_too_old"
+    assert entries[1]["event"] == "mqtt_event_discarded_timestamp"
+    assert entries[1]["topic"] == topic
+    assert entries[1]["event_id"] == future_id
+    assert entries[1]["reason"] == "timestamp_in_future"

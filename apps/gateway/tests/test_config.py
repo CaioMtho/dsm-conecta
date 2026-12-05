@@ -262,6 +262,24 @@ def test_mqtt_and_anomaly_settings_defaults_env_and_validation(
         GatewaySettings(anomaly_window="1m", anomaly_bucket_seconds=45)
 
 
+def test_settings_validate_anomaly_min_buckets_against_window_geometry():
+    with pytest.raises(ValidationError):
+        GatewaySettings(
+            anomaly_window="1m",
+            anomaly_bucket_seconds=10,
+            anomaly_min_buckets=6,
+        )
+
+    boundary = GatewaySettings(
+        anomaly_window="1m",
+        anomaly_bucket_seconds=10,
+        anomaly_min_buckets=5,
+    )
+    assert boundary.anomaly_window == "1m"
+    assert boundary.anomaly_bucket_seconds == 10
+    assert boundary.anomaly_min_buckets == 5
+
+
 def test_broker_acl_entrypoint_and_compose_include_gateway_user():
     acl = (REPO_ROOT / "deployments" / "docker" / "mosquitto.acl").read_text(
         encoding="utf-8"

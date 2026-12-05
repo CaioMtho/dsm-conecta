@@ -218,6 +218,16 @@ def test_top_contents_limit_and_window_validation():
         engine.get_snapshot(top_limit=51)
 
 
+def test_top_limit_rejects_boolean_values():
+    clock = FakeClock()
+    engine = RealtimeAnalyticsEngine(clock=clock)
+
+    with pytest.raises(ValueError):
+        engine.get_snapshot(top_limit=True)
+    with pytest.raises(ValueError):
+        engine.get_snapshot(top_limit=False)
+
+
 def test_empty_snapshot_defaults():
     clock = FakeClock()
     engine = RealtimeAnalyticsEngine(clock=clock)
@@ -547,6 +557,7 @@ def test_lru_deduplication_ignores_repeated_event_id_and_evicts_oldest():
         {"anomaly_window": "2m"},
         {"anomaly_bucket_seconds": 0},
         {"anomaly_window": "1m", "anomaly_bucket_seconds": 40},
+        {"anomaly_window": "1m", "anomaly_bucket_seconds": 10, "anomaly_min_buckets": 6},
         {"anomaly_min_buckets": 0},
         {"anomaly_zscore_threshold": 0},
         {"anomaly_zero_baseline_min_count": 0},
@@ -557,6 +568,18 @@ def test_lru_deduplication_ignores_repeated_event_id_and_evicts_oldest():
 def test_engine_rejects_invalid_configuration(kwargs: dict):
     with pytest.raises(ValueError):
         RealtimeAnalyticsEngine(**kwargs)
+
+
+def test_engine_accepts_anomaly_min_buckets_at_exact_boundary():
+    clock = FakeClock()
+    engine = RealtimeAnalyticsEngine(
+        clock=clock,
+        anomaly_window="1m",
+        anomaly_bucket_seconds=10,
+        anomaly_min_buckets=5,
+    )
+    snap = engine.get_snapshot(window="1m")
+    assert snap.anomaly_status.is_anomaly is False
 
 
 def test_engine_handles_naive_clock_and_default_clock():
