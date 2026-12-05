@@ -104,7 +104,8 @@ async def test_ws_channels_and_mqtt_realtime_through_nginx():
             f"{ws_base}/api/v1/ws/metrics?window=5m", proxy=None
         ) as ws:
             await ws.recv()
-    assert exc_unauth.value.code == 1008
+    assert exc_unauth.value.rcvd is not None
+    assert exc_unauth.value.rcvd.code == 1008
 
     # Janela inválida -> 1008
     with pytest.raises(ConnectionClosedError) as exc_bad_win:
@@ -112,7 +113,8 @@ async def test_ws_channels_and_mqtt_realtime_through_nginx():
             f"{ws_base}/api/v1/ws/metrics?window=invalid&token={token}", proxy=None
         ) as ws:
             await ws.recv()
-    assert exc_bad_win.value.code == 1008
+    assert exc_bad_win.value.rcvd is not None
+    assert exc_bad_win.value.rcvd.code == 1008
 
     # Canal admin + público simultâneos recebendo eventos reais via Mosquitto
     unique_event_ref = str(uuid4())
@@ -269,12 +271,12 @@ async def test_historical_public_and_export_endpoints_against_timescaledb():
         refresh_start = target_bucket - timedelta(days=1)
         refresh_end = target_bucket + timedelta(days=2)
         await conn.execute(
-            "CALL refresh_continuous_aggregate('telemetry_hourly', $1, $2)",
+            "CALL refresh_continuous_aggregate('telemetry_hourly', $1::timestamptz, $2::timestamptz)",
             refresh_start,
             refresh_end,
         )
         await conn.execute(
-            "CALL refresh_continuous_aggregate('telemetry_daily', $1, $2)",
+            "CALL refresh_continuous_aggregate('telemetry_daily', $1::timestamptz, $2::timestamptz)",
             refresh_start,
             refresh_end,
         )
@@ -358,5 +360,17 @@ async def test_historical_public_and_export_endpoints_against_timescaledb():
             await conn.execute(
                 "DELETE FROM telemetry_events WHERE event_id = ANY($1::uuid[])",
                 inserted_ids,
+            )
+            refresh_start = target_bucket - timedelta(days=1)
+            refresh_end = target_bucket + timedelta(days=2)
+            await conn.execute(
+                "CALL refresh_continuous_aggregate('telemetry_hourly', $1::timestamptz, $2::timestamptz)",
+                refresh_start,
+                refresh_end,
+            )
+            await conn.execute(
+                "CALL refresh_continuous_aggregate('telemetry_daily', $1::timestamptz, $2::timestamptz)",
+                refresh_start,
+                refresh_end,
             )
         await conn.close()

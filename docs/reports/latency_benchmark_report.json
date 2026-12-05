@@ -1,0 +1,100 @@
+{
+  "generated_at": "2026-12-05T23:37:58.383880+00:00",
+  "target": {
+    "base_url": "http://127.0.0.1:80",
+    "ws_url": "ws://127.0.0.1:80",
+    "mqtt_host": "127.0.0.1",
+    "mqtt_port": 1883,
+    "mqtt_topic": "dsm/prod/totem/presenca/evento"
+  },
+  "rnf05": {
+    "description": "Streaming WebSocket ponta a ponta (MQTT -> Gateway -> WS)",
+    "limits_ms": {
+      "p95_max": 3000.0,
+      "max": 3000.0
+    },
+    "expected_events": 100,
+    "received_events": 100,
+    "interval_ms": 50.0,
+    "stats_ms": {
+      "count": 100,
+      "min_ms": 4.544,
+      "p50_ms": 129.869,
+      "p95_ms": 241.841,
+      "p99_ms": 250.386,
+      "max_ms": 254.291,
+      "mean_ms": 129.1
+    },
+    "passed": true
+  },
+  "rnf04": {
+    "description": "Latência HTTP sob concorrência",
+    "limits_ms": {
+      "p95_max": 500.0
+    },
+    "total_requests": 200,
+    "concurrency": 20,
+    "error_count": 0,
+    "stats_ms": {
+      "count": 200,
+      "min_ms": 29.899,
+      "p50_ms": 146.585,
+      "p95_ms": 341.88,
+      "p99_ms": 401.695,
+      "max_ms": 456.271,
+      "mean_ms": 177.574
+    },
+    "per_endpoint": {
+      "/api/v1/course": {
+        "requests": 67,
+        "status_counts": {
+          "200": 67
+        },
+        "error_count": 0,
+        "stats_ms": {
+          "count": 67,
+          "min_ms": 29.899,
+          "p50_ms": 116.006,
+          "p95_ms": 279.443,
+          "p99_ms": 287.772,
+          "max_ms": 297.584,
+          "mean_ms": 144.397
+        }
+      },
+      "/api/v1/projects": {
+        "requests": 67,
+        "status_counts": {
+          "200": 67
+        },
+        "error_count": 0,
+        "stats_ms": {
+          "count": 67,
+          "min_ms": 85.663,
+          "p50_ms": 146.662,
+          "p95_ms": 350.805,
+          "p99_ms": 376.941,
+          "max_ms": 388.533,
+          "mean_ms": 184.265
+        }
+      },
+      "/api/v1/admin/metrics/realtime": {
+        "requests": 66,
+        "status_counts": {
+          "200": 66
+        },
+        "error_count": 0,
+        "stats_ms": {
+          "count": 66,
+          "min_ms": 87.71,
+          "p50_ms": 166.306,
+          "p95_ms": 387.149,
+          "p99_ms": 444.778,
+          "max_ms": 456.271,
+          "mean_ms": 204.462
+        }
+      }
+    },
+    "passed": true
+  },
+  "overall_passed": true
+}
