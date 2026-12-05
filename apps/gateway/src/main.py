@@ -1,8 +1,3 @@
-from fastapi import FastAPI
+from gateway.main import app, create_app
 
-app = FastAPI()
-
-
-@app.get("/")
-def read_root():
-    return {"status": "ok"}
+__all__ = ["app", "create_app"]

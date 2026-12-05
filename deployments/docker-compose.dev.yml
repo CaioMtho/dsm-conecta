@@ -3,7 +3,7 @@ services:
     volumes:
       - ../apps/gateway:/app/apps/gateway
       - ../packages:/app/packages
-    command: ["uv", "run", "--package", "gateway", "uvicorn", "--app-dir", "apps/gateway", "src.main:app", "--host", "0.0.0.0", "--port", "8000", "--reload"]
+    command: ["uv", "run", "--package", "gateway", "uvicorn", "--app-dir", "apps/gateway", "src.main:app", "--host", "0.0.0.0", "--port", "8000", "--reload", "--proxy-headers", "--forwarded-allow-ips=*"]
 
   ingestor:
     volumes:

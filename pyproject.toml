@@ -32,6 +32,7 @@ omit = [
 
 [dependency-groups]
 dev = [
+    "httpx>=0.28.0",
     "paho-mqtt>=2.1.0",
     "pytest>=9.1.1",
     "pytest-asyncio>=0.25.0",

@@ -1,6 +1,6 @@
 FLUTTER ?= $(shell command -v fvm >/dev/null 2>&1 && echo "fvm flutter" || echo "flutter")
 
-.PHONY: install up-all up-dev up-infra run-simulator run-client-dev run-client-remote test test-ingestor test-broker-auth test-integration verify-mqtt lint
+.PHONY: install up-all up-dev up-infra run-simulator run-client-dev run-client-remote test test-ingestor test-broker-auth test-integration verify-mqtt lint benchmark-load
 
 install:
 	uv sync --all-packages
@@ -44,3 +44,5 @@ lint:
 	uv run ruff check .
 	cd apps/client && $(FLUTTER) analyze
 
+benchmark-load:
+	uv run python -m simulator.benchmark --clear
