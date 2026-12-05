@@ -1,21 +1,26 @@
 from __future__ import annotations
 
 from typing import Annotated
+from uuid import UUID
 
 from fastapi import APIRouter, Depends, status
 
 from gateway.dependencies import DbPoolDep
 from gateway.repositories.visitor_interactions_repo import (
     ContactMessagesRepository,
+    EventCheckinsRepository,
     QuizRepository,
 )
 from gateway.schemas.common import ErrorResponse
 from gateway.schemas.visitor_interactions import (
     ContactMessageCreate,
     ContactMessageCreatedResponse,
+    EventCheckinRequest,
+    EventCheckinResponse,
     QuizSubmissionCreate,
     QuizSubmissionResponse,
 )
+from gateway.services.checkin_service import EventCheckinService, default_utc_clock
 from gateway.services.contact_messages_service import ContactMessagesService
 from gateway.services.quiz_service import QuizService
 
@@ -33,10 +38,18 @@ def get_quiz_service(pool: DbPoolDep) -> QuizService:
     return QuizService(repo=QuizRepository(pool))
 
 
+def get_checkin_service(pool: DbPoolDep) -> EventCheckinService:
+    return EventCheckinService(
+        repo=EventCheckinsRepository(pool),
+        clock=default_utc_clock,
+    )
+
+
 ContactMessagesServiceDep = Annotated[
     ContactMessagesService, Depends(get_contact_messages_service)
 ]
 QuizServiceDep = Annotated[QuizService, Depends(get_quiz_service)]
+EventCheckinServiceDep = Annotated[EventCheckinService, Depends(get_checkin_service)]
 
 
 @router.post(
@@ -75,3 +88,29 @@ async def create_quiz_submission(
     service: QuizServiceDep,
 ) -> QuizSubmissionResponse:
     return await service.submit_quiz(payload)
+
+
+@router.post(
+    "/events/{event_id}/check-in",
+    response_model=EventCheckinResponse,
+    status_code=status.HTTP_201_CREATED,
+    responses={
+        400: {"model": ErrorResponse, "description": "QR token inválido."},
+        404: {"model": ErrorResponse, "description": "Evento não encontrado."},
+        409: {"model": ErrorResponse, "description": "Check-in duplicado (RN05)."},
+        422: {
+            "model": ErrorResponse,
+            "description": (
+                "Fora da janela temporal (RN03), fora do geofence (RN04), "
+                "geolocalização indisponível ou erro de validação."
+            ),
+        },
+    },
+    summary="Registrar presença em evento via QR code ou geolocalização (RF10, RF11)",
+)
+async def create_event_checkin(
+    event_id: UUID,
+    payload: EventCheckinRequest,
+    service: EventCheckinServiceDep,
+) -> EventCheckinResponse:
+    return await service.register_checkin(event_id=event_id, payload=payload)

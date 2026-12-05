@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Literal
+from typing import Annotated, Literal
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
@@ -132,3 +132,68 @@ class QuizSubmissionResponse(BaseModel):
     percentages: dict[QuizProfileKey, float]
     disclaimer: str
     submitted_at: datetime
+
+
+CheckinMethod = Literal["qr_code", "geolocation"]
+
+
+class QrCodeCheckinRequest(BaseModel):
+    model_config = ConfigDict(
+        json_schema_extra={
+            "example": {
+                "session_id": "550e8400-e29b-41d4-a716-446655440000",
+                "method": "qr_code",
+                "qr_token": "DSM-2026-FEIRA-01",
+            }
+        }
+    )
+
+    session_id: UUID
+    method: Literal["qr_code"]
+    qr_token: str = Field(min_length=1, max_length=256)
+
+
+class GeolocationCheckinRequest(BaseModel):
+    model_config = ConfigDict(
+        json_schema_extra={
+            "example": {
+                "session_id": "550e8400-e29b-41d4-a716-446655440000",
+                "method": "geolocation",
+                "latitude": -23.66,
+                "longitude": -46.73,
+            }
+        }
+    )
+
+    session_id: UUID
+    method: Literal["geolocation"]
+    latitude: float = Field(ge=-90.0, le=90.0, allow_inf_nan=False)
+    longitude: float = Field(ge=-180.0, le=180.0, allow_inf_nan=False)
+
+
+EventCheckinRequest = Annotated[
+    QrCodeCheckinRequest | GeolocationCheckinRequest,
+    Field(discriminator="method"),
+]
+
+
+class EventCheckinResponse(BaseModel):
+    model_config = ConfigDict(
+        json_schema_extra={
+            "example": {
+                "checkin_id": "550e8400-e29b-41d4-a716-446655440040",
+                "event_id": "550e8400-e29b-41d4-a716-446655440050",
+                "session_id": "550e8400-e29b-41d4-a716-446655440000",
+                "method": "geolocation",
+                "distance_meters": 42.3,
+                "checked_in_at": "2026-11-22T18:00:00Z",
+            }
+        }
+    )
+
+    checkin_id: UUID
+    event_id: UUID
+    session_id: UUID
+    method: CheckinMethod
+    distance_meters: float | None = None
+    checked_in_at: datetime
