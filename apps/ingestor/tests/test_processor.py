@@ -368,26 +368,89 @@ async def test_processor_discards_oversized_string_payload_and_truncates_log():
 
 
 @pytest.mark.parametrize(
-    ("raw_payload", "expected_status"),
+    ("raw_payload", "expected_status", "expect_insert"),
     [
-        (bytearray(json.dumps(_valid_payload_dict()).encode("utf-8")), ProcessingStatus.PERSISTED),
-        (bytearray(b"\xff\xfe"), ProcessingStatus.DISCARDED),
-        (b"", ProcessingStatus.DISCARDED),
-        ("", ProcessingStatus.DISCARDED),
+        (
+            bytearray(json.dumps(_valid_payload_dict()).encode("utf-8")),
+            ProcessingStatus.PERSISTED,
+            True,
+        ),
+        (bytearray(b"\xff\xfe"), ProcessingStatus.DISCARDED, False),
+        (b"", ProcessingStatus.DISCARDED, False),
+        ("", ProcessingStatus.DISCARDED, False),
     ],
 )
 async def test_processor_handles_bytearray_and_empty_payloads(
     raw_payload: bytes | bytearray | str,
     expected_status: ProcessingStatus,
+    expect_insert: bool,
 ):
     repo = AsyncMock()
     repo.insert_event.return_value = True
-    logger, _ = _make_json_logger(f"test.processor.edge.{expected_status.value}.{type(raw_payload).__name__}")
+    logger, _ = _make_json_logger(
+        f"test.processor.edge.{expected_status.value}.{type(raw_payload).__name__}"
+    )
     processor = MessageProcessor(repository=repo, logger=logger)
 
     result = await processor.process_message("dsm/prod/app/interacao/tela", raw_payload)
 
     assert result == expected_status
+    if expect_insert:
+        repo.insert_event.assert_awaited_once()
+    else:
+        repo.insert_event.assert_not_awaited()
+
+
+async def test_processor_enforces_exact_max_payload_bytes_boundary():
+    raw_str = json.dumps(_valid_payload_dict())
+    raw_bytes = raw_str.encode("utf-8")
+    exact_limit = len(raw_bytes)
+
+    repo = AsyncMock()
+    repo.insert_event.return_value = True
+    logger, _ = _make_json_logger("test.processor.exact_limit")
+
+    accepting_processor = MessageProcessor(
+        repository=repo,
+        logger=logger,
+        max_payload_bytes=exact_limit,
+    )
+    rejecting_processor = MessageProcessor(
+        repository=repo,
+        logger=logger,
+        max_payload_bytes=exact_limit - 1,
+    )
+
+    assert (
+        await accepting_processor.process_message("dsm/prod/app/interacao/tela", raw_bytes)
+        == ProcessingStatus.PERSISTED
+    )
+    assert (
+        await accepting_processor.process_message("dsm/prod/app/interacao/tela", raw_str)
+        == ProcessingStatus.PERSISTED
+    )
+    assert (
+        await rejecting_processor.process_message("dsm/prod/app/interacao/tela", raw_bytes)
+        == ProcessingStatus.DISCARDED
+    )
+    assert (
+        await rejecting_processor.process_message("dsm/prod/app/interacao/tela", raw_str)
+        == ProcessingStatus.DISCARDED
+    )
+    assert repo.insert_event.await_count == 2
+
+
+async def test_processor_propagates_cancelled_error():
+    repo = AsyncMock()
+    repo.insert_event.side_effect = asyncio.CancelledError()
+    logger, _ = _make_json_logger("test.processor.cancelled")
+    processor = MessageProcessor(repository=repo, logger=logger)
+
+    with pytest.raises(asyncio.CancelledError):
+        await processor.process_message(
+            "dsm/prod/app/interacao/tela",
+            json.dumps(_valid_payload_dict()).encode("utf-8"),
+        )
 
 
 @pytest.mark.parametrize(
@@ -427,24 +490,45 @@ async def test_processor_preserves_unicode_payload_and_deduplicates_sequence():
     processor = MessageProcessor(repository=repo, logger=logger)
 
     unicode_event = _valid_payload_dict(
-        payload={"screen_name": "graduação", "note": "Análise e Desenvolvimento — café"}
+        timestamp="2026-11-21T18:00:00Z",
+        payload={"screen_name": "graduação", "note": "Análise e Desenvolvimento — café"},
     )
+    equivalent_offset_event = _valid_payload_dict(
+        timestamp="2026-11-21T15:00:00-03:00",
+        payload=unicode_event["payload"],
+    )
+    different_ts_same_id = _valid_payload_dict(
+        timestamp="2026-11-21T18:05:00Z",
+    )
+
     raw_first = json.dumps(unicode_event, ensure_ascii=False).encode("utf-8")
-    second_id = str(uuid.uuid4())
-    raw_distinct = json.dumps(_valid_payload_dict(event_id=second_id)).encode("utf-8")
+    raw_offset_dup = json.dumps(equivalent_offset_event, ensure_ascii=False).encode("utf-8")
+    raw_different_ts = json.dumps(different_ts_same_id).encode("utf-8")
 
     first = await processor.process_message("dsm/prod/app/interacao/tela", raw_first)
     duplicate = await processor.process_message("dsm/prod/app/interacao/tela", raw_first)
-    distinct = await processor.process_message("dsm/prod/app/interacao/tela", raw_distinct)
+    offset_duplicate = await processor.process_message(
+        "dsm/prod/app/interacao/tela", raw_offset_dup
+    )
+    distinct_ts = await processor.process_message(
+        "dsm/prod/app/interacao/tela", raw_different_ts
+    )
 
-    assert [first, duplicate, distinct] == [
+    assert [first, duplicate, offset_duplicate, distinct_ts] == [
         ProcessingStatus.PERSISTED,
+        ProcessingStatus.DUPLICATE_IGNORED,
         ProcessingStatus.DUPLICATE_IGNORED,
         ProcessingStatus.PERSISTED,
     ]
+    assert repo.insert_event.await_args_list[0].args[0].payload == unicode_event["payload"]
     assert len(seen_keys) == 2
     events = [json.loads(line)["event"] for line in stream.getvalue().strip().splitlines()]
-    assert events == ["event_persisted", "event_duplicate_ignored", "event_persisted"]
+    assert events == [
+        "event_persisted",
+        "event_duplicate_ignored",
+        "event_duplicate_ignored",
+        "event_persisted",
+    ]
 
 
 async def test_processor_recovers_after_transient_database_outage():
@@ -525,4 +609,7 @@ async def test_processor_handles_concurrent_mixed_messages():
     assert statuses.count(ProcessingStatus.PERSISTENCE_ERROR) == 1
     assert statuses.count(ProcessingStatus.DISCARDED) == 1
     assert statuses.count(ProcessingStatus.STATUS_RECORDED) == 1
-    assert len(stream.getvalue().strip().splitlines()) == len(tasks)
+
+    log_entries = [json.loads(line) for line in stream.getvalue().strip().splitlines()]
+    assert len(log_entries) == len(tasks)
+    assert all("event" in entry and "timestamp" in entry for entry in log_entries)

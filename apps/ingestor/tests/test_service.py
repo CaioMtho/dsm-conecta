@@ -450,7 +450,7 @@ async def test_service_accepts_non_failure_suback_shapes(subscribe_return):
     repo.insert_event.assert_awaited_once()
 
 
-async def test_service_stops_gracefully_during_initial_db_backoff_and_prefailed_stop():
+async def test_service_stops_gracefully_during_initial_db_backoff():
     config = _make_config(reconnect_initial_delay=5.0, reconnect_max_delay=10.0)
     repo = AsyncMock()
     logger, _ = _make_json_logger("test.service.db_stop_backoff")
@@ -480,6 +480,12 @@ async def test_service_stops_gracefully_during_initial_db_backoff_and_prefailed_
     client_factory.assert_not_called()
     repo.close.assert_awaited_once()
 
+
+async def test_service_stops_immediately_when_stop_set_during_db_connect_failure():
+    config = _make_config(reconnect_initial_delay=5.0, reconnect_max_delay=10.0)
+    repo = AsyncMock()
+    logger, stream = _make_json_logger("test.service.db_stop_immediate")
+    client_factory = AsyncMock()
     stop_event = asyncio.Event()
 
     async def _fail_after_stop():
@@ -487,14 +493,20 @@ async def test_service_stops_gracefully_during_initial_db_backoff_and_prefailed_
         raise TimeoutError("db connect timeout")
 
     repo.connect = AsyncMock(side_effect=_fail_after_stop)
-    service_prefailed = IngestorService(
+    service = IngestorService(
         config=config,
         repository=repo,
         client_factory=client_factory,
         logger=logger,
     )
-    await asyncio.wait_for(service_prefailed.run(stop_event=stop_event), timeout=1.0)
+
+    await asyncio.wait_for(service.run(stop_event=stop_event), timeout=1.0)
+
+    assert service.is_running is False
     client_factory.assert_not_called()
+    repo.close.assert_awaited_once()
+    events = [json.loads(line)["event"] for line in stream.getvalue().strip().splitlines()]
+    assert "db_connection_failed" not in events
 
 
 async def test_service_exits_without_retry_when_mqtt_error_occurs_after_stop():

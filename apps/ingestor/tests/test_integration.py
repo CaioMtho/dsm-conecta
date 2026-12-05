@@ -5,8 +5,9 @@ import logging
 import os
 import socket
 import uuid
-from datetime import UTC, datetime
-from urllib.parse import urlparse
+from contextlib import AsyncExitStack
+from datetime import UTC, datetime, timedelta, timezone
+from urllib.parse import parse_qsl, urlencode, urlparse, urlunparse
 
 import asyncpg
 import paho.mqtt.client as mqtt
@@ -22,9 +23,14 @@ from schemas import EventCategory, EventSource, TelemetryEvent
 APP_USER = os.getenv("MQTT_APP_USER", "app_user")
 APP_PASS = os.getenv("MQTT_APP_PASSWORD", "app_pass_dev")
 
+pytestmark = pytest.mark.integration
 
-def _resolve_config() -> IngestorConfig:
-    return IngestorConfig.from_env()
+
+def _with_application_name(dsn: str, app_name: str) -> str:
+    parsed = urlparse(dsn)
+    query = dict(parse_qsl(parsed.query, keep_blank_values=True))
+    query["application_name"] = app_name
+    return urlunparse(parsed._replace(query=urlencode(query)))
 
 
 def _is_tcp_reachable(host: str, port: int, timeout: float = 1.0) -> bool:
@@ -33,28 +39,6 @@ def _is_tcp_reachable(host: str, port: int, timeout: float = 1.0) -> bool:
             return True
     except OSError:
         return False
-
-
-def _is_timescaledb_reachable() -> bool:
-    parsed = urlparse(_resolve_config().database_url)
-    return _is_tcp_reachable(parsed.hostname or "localhost", parsed.port or 5432)
-
-
-def _is_broker_reachable() -> bool:
-    cfg = _resolve_config()
-    return _is_tcp_reachable(cfg.mqtt_host, cfg.mqtt_port)
-
-
-requires_timescaledb = pytest.mark.skipif(
-    not _is_timescaledb_reachable(),
-    reason="TimescaleDB não está acessível via TCP (inicie com make up-infra)",
-)
-requires_broker = pytest.mark.skipif(
-    not _is_broker_reachable(),
-    reason="Broker MQTT não está acessível via TCP (inicie com make up-infra)",
-)
-
-pytestmark = [pytest.mark.integration, requires_timescaledb]
 
 
 def _make_event(
@@ -98,14 +82,36 @@ def _publish_mqtt(host: str, port: int, topic: str, payload: bytes | str, qos: i
         info = client.publish(topic, payload, qos=qos)
         info.wait_for_publish(timeout=5.0)
         assert info.rc == mqtt.MQTT_ERR_SUCCESS
+        assert info.is_published(), "Timeout aguardando PUBACK do broker MQTT"
     finally:
         client.disconnect()
         client.loop_stop()
 
 
 @pytest.fixture
-def db_dsn() -> str:
-    return _resolve_config().database_url
+async def db_dsn() -> str:
+    dsn = IngestorConfig.from_env().database_url
+    try:
+        conn = await asyncpg.connect(dsn=dsn, timeout=2.0)
+    except (asyncpg.PostgresError, asyncpg.InterfaceError, OSError, TimeoutError) as exc:
+        pytest.skip(f"TimescaleDB indisponível em {dsn.split('@')[-1]} ({exc}); inicie com make up-infra")
+    try:
+        table = await conn.fetchval("SELECT to_regclass('public.telemetry_events')")
+    finally:
+        await conn.close()
+    if table is None:
+        pytest.skip("Tabela telemetry_events ausente no banco configurado (execute init-timescaledb.sql)")
+    return dsn
+
+
+@pytest.fixture
+def broker_config() -> IngestorConfig:
+    cfg = IngestorConfig.from_env()
+    if not _is_tcp_reachable(cfg.mqtt_host, cfg.mqtt_port):
+        pytest.skip(
+            f"Broker MQTT indisponível em {cfg.mqtt_host}:{cfg.mqtt_port} (inicie com make up-infra)"
+        )
+    return cfg
 
 
 @pytest.fixture
@@ -169,25 +175,30 @@ async def test_repository_persists_and_reads_back_telemetry_event(
     assert row["created_at"] is not None
 
 
-async def test_repository_deduplicates_identical_event_id_and_timestamp(
+async def test_repository_deduplicates_identical_and_timezone_equivalent_events(
     telemetry_repository: TelemetryRepository,
     db_dsn: str,
     cleanup_event_ids: list[uuid.UUID],
 ):
-    event = _make_event()
-    cleanup_event_ids.append(uuid.UUID(event.event_id))
+    shared_id = str(uuid.uuid4())
+    utc_ts = datetime.now(UTC).replace(microsecond=0)
+    brt_ts = utc_ts.astimezone(timezone(timedelta(hours=-3)))
 
-    first = await telemetry_repository.insert_event(event)
-    second = await telemetry_repository.insert_event(event)
+    event_utc = _make_event(event_id=shared_id, timestamp=utc_ts)
+    event_brt = _make_event(event_id=shared_id, timestamp=brt_ts)
+    cleanup_event_ids.append(uuid.UUID(shared_id))
 
-    assert first is True
-    assert second is False
+    first = await telemetry_repository.insert_event(event_utc)
+    second = await telemetry_repository.insert_event(event_utc)
+    third = await telemetry_repository.insert_event(event_brt)
+
+    assert [first, second, third] == [True, False, False]
 
     conn = await asyncpg.connect(dsn=db_dsn)
     try:
         count = await conn.fetchval(
             "SELECT count(*) FROM telemetry_events WHERE event_id = $1",
-            uuid.UUID(event.event_id),
+            uuid.UUID(shared_id),
         )
     finally:
         await conn.close()
@@ -229,10 +240,14 @@ async def test_repository_command_timeout_raises_and_recovers_after_lock_release
     event = _make_event()
     cleanup_event_ids.append(uuid.UUID(event.event_id))
 
-    repo = TelemetryRepository(dsn=db_dsn, min_size=1, max_size=2, command_timeout=0.25)
-    await repo.connect()
-    blocker_conn = await asyncpg.connect(dsn=db_dsn)
-    try:
+    async with AsyncExitStack() as stack:
+        repo = TelemetryRepository(dsn=db_dsn, min_size=1, max_size=2, command_timeout=0.5)
+        await repo.connect()
+        stack.push_async_callback(repo.close)
+
+        blocker_conn = await asyncpg.connect(dsn=db_dsn)
+        stack.push_async_callback(blocker_conn.close)
+
         # Uma transação aberta inserindo a mesma PK bloqueia ON CONFLICT DO NOTHING
         # apenas nessa tupla, permitindo testar timeout real sem bloquear a tabela.
         tx = blocker_conn.transaction()
@@ -254,9 +269,6 @@ async def test_repository_command_timeout_raises_and_recovers_after_lock_release
 
         recovered = await repo.insert_event(event)
         assert recovered is True
-    finally:
-        await blocker_conn.close()
-        await repo.close()
 
 
 async def test_repository_recovers_after_backend_connection_termination(
@@ -266,36 +278,52 @@ async def test_repository_recovers_after_backend_connection_termination(
     first_event = _make_event()
     second_event = _make_event()
     cleanup_event_ids.extend([uuid.UUID(first_event.event_id), uuid.UUID(second_event.event_id)])
+    app_name = f"ingestor-term-test-{uuid.uuid4().hex[:8]}"
+    tagged_dsn = _with_application_name(db_dsn, app_name)
 
-    repo = TelemetryRepository(dsn=db_dsn, min_size=1, max_size=1, command_timeout=5.0)
-    await repo.connect()
-    admin_conn = await asyncpg.connect(dsn=db_dsn)
-    try:
+    async with AsyncExitStack() as stack:
+        repo = TelemetryRepository(dsn=tagged_dsn, min_size=1, max_size=1, command_timeout=5.0)
+        await repo.connect()
+        stack.push_async_callback(repo.close)
+
+        admin_conn = await asyncpg.connect(dsn=db_dsn)
+        stack.push_async_callback(admin_conn.close)
+
         assert await repo.insert_event(first_event) is True
 
-        async with repo._pool.acquire() as pooled_conn:
-            old_pid = await pooled_conn.fetchval("SELECT pg_backend_pid()")
+        old_pid = await admin_conn.fetchval(
+            "SELECT pid FROM pg_stat_activity WHERE application_name = $1",
+            app_name,
+        )
+        assert old_pid is not None
 
-        await admin_conn.execute("SELECT pg_terminate_backend($1)", old_pid)
-        await asyncio.sleep(0.1)
+        # O segundo argumento (5000 ms) torna pg_terminate_backend síncrono no PG 16.
+        terminated = await admin_conn.fetchval("SELECT pg_terminate_backend($1, 5000)", old_pid)
+        assert terminated is True
 
         try:
             persisted = await repo.insert_event(second_event)
-        except (asyncpg.PostgresError, asyncpg.InterfaceError, OSError):
+        except (
+            asyncpg.PostgresError,
+            asyncpg.InterfaceError,
+            asyncpg.InternalClientError,
+            OSError,
+        ):
             persisted = await repo.insert_event(second_event)
 
         assert persisted is True
 
-        async with repo._pool.acquire() as pooled_conn:
-            new_pid = await pooled_conn.fetchval("SELECT pg_backend_pid()")
+        new_pid = await admin_conn.fetchval(
+            "SELECT pid FROM pg_stat_activity WHERE application_name = $1",
+            app_name,
+        )
+        assert new_pid is not None
         assert new_pid != old_pid
-    finally:
-        await admin_conn.close()
-        await repo.close()
 
 
 async def test_processor_integration_with_real_timescaledb(
     telemetry_repository: TelemetryRepository,
+    db_dsn: str,
     cleanup_event_ids: list[uuid.UUID],
 ):
     event = _make_event()
@@ -314,13 +342,23 @@ async def test_processor_integration_with_real_timescaledb(
         ProcessingStatus.DISCARDED,
     ]
 
+    conn = await asyncpg.connect(dsn=db_dsn)
+    try:
+        count = await conn.fetchval(
+            "SELECT count(*) FROM telemetry_events WHERE event_id = $1",
+            uuid.UUID(event.event_id),
+        )
+    finally:
+        await conn.close()
 
-@requires_broker
+    assert count == 1
+
+
 async def test_ingestor_service_end_to_end_mqtt_to_timescaledb(
     db_dsn: str,
+    broker_config: IngestorConfig,
     cleanup_event_ids: list[uuid.UUID],
 ):
-    base_cfg = _resolve_config()
     run_id = uuid.uuid4().hex[:10]
     topic_prefix = f"dsm/prod/app/integration/{run_id}"
     events_topic = f"{topic_prefix}/events"
@@ -328,10 +366,10 @@ async def test_ingestor_service_end_to_end_mqtt_to_timescaledb(
 
     cfg = IngestorConfig(
         database_url=db_dsn,
-        mqtt_host=base_cfg.mqtt_host,
-        mqtt_port=base_cfg.mqtt_port,
-        mqtt_username=base_cfg.mqtt_username,
-        mqtt_password=base_cfg.mqtt_password,
+        mqtt_host=broker_config.mqtt_host,
+        mqtt_port=broker_config.mqtt_port,
+        mqtt_username=broker_config.mqtt_username,
+        mqtt_password=broker_config.mqtt_password,
         mqtt_topic=f"{topic_prefix}/#",
         mqtt_qos=1,
         reconnect_initial_delay=0.1,
@@ -403,7 +441,9 @@ async def test_ingestor_service_end_to_end_mqtt_to_timescaledb(
 
         processed = await _wait_for_condition(
             lambda: (
-                _logged_events().count("event_persisted") >= 2
+                _logged_events().count("event_persisted")
+                + _logged_events().count("event_duplicate_ignored")
+                >= 3
                 and _logged_events().count("event_duplicate_ignored") >= 1
                 and _logged_events().count("message_discarded") >= 1
                 and _logged_events().count("device_status_received") >= 1
