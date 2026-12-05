@@ -268,6 +268,30 @@ async def measure_ws_mqtt_latency(
     )
 
 
+async def _ensure_course_seed(
+    client: httpx.AsyncClient,
+) -> str | None:
+    probe = await client.get("/api/v1/course")
+    if probe.status_code != 404:
+        return None
+    created = await client.post(
+        "/api/v1/admin/course",
+        json={
+            "slug": f"dsm-benchmark-{uuid4().hex[:8]}",
+            "title": "Desenvolvimento de Software Multiplataforma",
+            "summary": "Curso superior de tecnologia da Fatec.",
+            "graduate_profile": "Profissional apto a desenvolver soluções multiplataforma.",
+            "duration_semesters": 6,
+            "shifts": ["Noturno"],
+            "admission_forms": ["Vestibular"],
+            "status": "publicado",
+        },
+    )
+    if created.status_code == 201:
+        return str(created.json()["id"])
+    return None
+
+
 async def measure_http_latency(
     config: BenchmarkConfig,
     token: str,
@@ -282,24 +306,33 @@ async def measure_http_latency(
         timeout=10.0,
         trust_env=False,
     ) as client:
-        async def _hit(endpoint: str) -> None:
-            async with semaphore:
-                t0 = time.perf_counter()
-                try:
-                    resp = await client.get(endpoint)
-                    status_code = resp.status_code
-                except httpx.HTTPError:
-                    status_code = 0
-                elapsed_ms = (time.perf_counter() - t0) * 1000.0
-                results.append((endpoint, status_code, elapsed_ms))
+        seeded_course_id: str | None = None
+        if "/api/v1/course" in config.endpoints:
+            seeded_course_id = await _ensure_course_seed(client)
 
-        tasks = [
-            asyncio.create_task(
-                _hit(config.endpoints[i % len(config.endpoints)])
-            )
-            for i in range(config.http_requests)
-        ]
-        await asyncio.gather(*tasks)
+        try:
+            async def _hit(endpoint: str) -> None:
+                async with semaphore:
+                    t0 = time.perf_counter()
+                    try:
+                        resp = await client.get(endpoint)
+                        status_code = resp.status_code
+                    except httpx.HTTPError:
+                        status_code = 0
+                    elapsed_ms = (time.perf_counter() - t0) * 1000.0
+                    results.append((endpoint, status_code, elapsed_ms))
+
+            tasks = [
+                asyncio.create_task(
+                    _hit(config.endpoints[i % len(config.endpoints)])
+                )
+                for i in range(config.http_requests)
+            ]
+            await asyncio.gather(*tasks)
+        finally:
+            if seeded_course_id is not None:
+                with suppress(httpx.HTTPError):
+                    await client.delete(f"/api/v1/admin/course/{seeded_course_id}")
 
     all_latencies = [lat for _, _, lat in results]
     total_errors = sum(1 for _, status, _ in results if status != 200)
