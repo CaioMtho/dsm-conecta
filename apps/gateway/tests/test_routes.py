@@ -89,6 +89,14 @@ async def test_login_errors_return_standardized_envelope(client: AsyncClient):
     assert invalid_email.json()["error"]["code"] == "validation_error"
     assert isinstance(invalid_email.json()["error"]["details"], list)
 
+    missing_email = await client.post(
+        "/api/v1/auth/login",
+        json={"password": "SuperSecretNotEchoed!99"},
+    )
+    assert missing_email.status_code == 422
+    assert missing_email.json()["error"]["code"] == "validation_error"
+    assert "SuperSecretNotEchoed!99" not in missing_email.text
+
 
 async def test_me_auth_error_codes(
     client: AsyncClient, test_settings: GatewaySettings

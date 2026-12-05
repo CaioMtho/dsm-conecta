@@ -65,6 +65,18 @@ def error_response(
     )
 
 
+def _redact_sensitive_mapping(value: Any) -> Any:
+    if isinstance(value, dict):
+        return {
+            key: _redact_sensitive_mapping(val)
+            for key, val in value.items()
+            if str(key).lower() not in _SENSITIVE_FIELD_NAMES
+        }
+    if isinstance(value, list):
+        return [_redact_sensitive_mapping(item) for item in value]
+    return value
+
+
 def _sanitize_validation_errors(errors: Any) -> list[dict[str, Any]]:
     encoded: list[dict[str, Any]] = jsonable_encoder(errors)
     sanitized: list[dict[str, Any]] = []
@@ -73,6 +85,8 @@ def _sanitize_validation_errors(errors: Any) -> list[dict[str, Any]]:
         loc = entry.get("loc") or ()
         if any(str(part).lower() in _SENSITIVE_FIELD_NAMES for part in loc):
             entry.pop("input", None)
+        elif "input" in entry:
+            entry["input"] = _redact_sensitive_mapping(entry["input"])
         sanitized.append(entry)
     return sanitized
 
