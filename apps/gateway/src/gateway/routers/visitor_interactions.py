@@ -3,13 +3,14 @@ from __future__ import annotations
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, Query, status
 
 from gateway.dependencies import DbPoolDep
 from gateway.repositories.visitor_interactions_repo import (
     ContactMessagesRepository,
     EventCheckinsRepository,
     QuizRepository,
+    SessionsRepository,
 )
 from gateway.schemas.common import ErrorResponse
 from gateway.schemas.visitor_interactions import (
@@ -19,10 +20,13 @@ from gateway.schemas.visitor_interactions import (
     EventCheckinResponse,
     QuizSubmissionCreate,
     QuizSubmissionResponse,
+    SessionDeletionResponse,
+    SessionHistoryResponse,
 )
 from gateway.services.checkin_service import EventCheckinService, default_utc_clock
 from gateway.services.contact_messages_service import ContactMessagesService
 from gateway.services.quiz_service import QuizService
+from gateway.services.sessions_service import SessionsService
 
 router = APIRouter(
     prefix="/api/v1",
@@ -45,11 +49,16 @@ def get_checkin_service(pool: DbPoolDep) -> EventCheckinService:
     )
 
 
+def get_sessions_service(pool: DbPoolDep) -> SessionsService:
+    return SessionsService(repo=SessionsRepository(pool))
+
+
 ContactMessagesServiceDep = Annotated[
     ContactMessagesService, Depends(get_contact_messages_service)
 ]
 QuizServiceDep = Annotated[QuizService, Depends(get_quiz_service)]
 EventCheckinServiceDep = Annotated[EventCheckinService, Depends(get_checkin_service)]
+SessionsServiceDep = Annotated[SessionsService, Depends(get_sessions_service)]
 
 
 @router.post(
@@ -114,3 +123,34 @@ async def create_event_checkin(
     service: EventCheckinServiceDep,
 ) -> EventCheckinResponse:
     return await service.register_checkin(event_id=event_id, payload=payload)
+
+
+@router.get(
+    "/sessions/{session_id}/history",
+    response_model=SessionHistoryResponse,
+    responses={
+        422: {"model": ErrorResponse, "description": "Erro de validação."},
+    },
+    summary="Consultar histórico de dados da sessão do visitante (RF12, RN02)",
+)
+async def get_session_history(
+    session_id: UUID,
+    service: SessionsServiceDep,
+    limit: Annotated[int, Query(ge=1, le=200)] = 50,
+) -> SessionHistoryResponse:
+    return await service.get_history(session_id, limit=limit)
+
+
+@router.delete(
+    "/sessions/{session_id}",
+    response_model=SessionDeletionResponse,
+    responses={
+        422: {"model": ErrorResponse, "description": "Erro de validação."},
+    },
+    summary="Excluir dados da sessão do visitante conforme LGPD (RF12, RN02)",
+)
+async def delete_session(
+    session_id: UUID,
+    service: SessionsServiceDep,
+) -> SessionDeletionResponse:
+    return await service.delete_session(session_id)

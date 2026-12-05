@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 from datetime import UTC, datetime
+from typing import Self
 from uuid import uuid4
 
 import asyncpg
@@ -19,7 +20,7 @@ class _FakeTransaction:
     def __init__(self, events: list[str]) -> None:
         self._events = events
 
-    async def __aenter__(self) -> _FakeTransaction:
+    async def __aenter__(self) -> Self:
         self._events.append("tx_begin")
         return self
 

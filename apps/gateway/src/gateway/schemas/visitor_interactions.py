@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
@@ -197,3 +197,98 @@ class EventCheckinResponse(BaseModel):
     method: CheckinMethod
     distance_meters: float | None = None
     checked_in_at: datetime
+
+
+class SessionTelemetryEventOut(BaseModel):
+    event_id: UUID
+    timestamp: datetime
+    source: str
+    category: str
+    payload: dict[str, Any]
+
+
+class SessionEventCheckinOut(BaseModel):
+    checkin_id: UUID
+    event_id: UUID
+    event_title: str
+    method: CheckinMethod
+    checked_in_at: datetime
+
+
+class SessionQuizSubmissionOut(BaseModel):
+    submission_id: UUID
+    dominant_profile: QuizProfileKey
+    percentages: dict[str, float]
+    submitted_at: datetime
+
+
+class SessionHistoryResponse(BaseModel):
+    model_config = ConfigDict(
+        json_schema_extra={
+            "example": {
+                "session_id": "550e8400-e29b-41d4-a716-446655440000",
+                "telemetry_events": [
+                    {
+                        "event_id": "550e8400-e29b-41d4-a716-446655440100",
+                        "timestamp": "2026-11-22T18:00:00Z",
+                        "source": "app",
+                        "category": "quiz_resposta",
+                        "payload": {"dominant_profile": "fullstack"},
+                    }
+                ],
+                "event_checkins": [
+                    {
+                        "checkin_id": "550e8400-e29b-41d4-a716-446655440040",
+                        "event_id": "550e8400-e29b-41d4-a716-446655440050",
+                        "event_title": "Feira de Profissões DSM",
+                        "method": "qr_code",
+                        "checked_in_at": "2026-11-22T18:00:00Z",
+                    }
+                ],
+                "quiz_submissions": [
+                    {
+                        "submission_id": "550e8400-e29b-41d4-a716-446655440030",
+                        "dominant_profile": "fullstack",
+                        "percentages": {
+                            "frontend_mobile": 25.0,
+                            "backend_dados": 25.0,
+                            "infra_iot": 12.5,
+                            "fullstack": 37.5,
+                        },
+                        "submitted_at": "2026-11-22T18:00:00Z",
+                    }
+                ],
+            }
+        }
+    )
+
+    session_id: UUID
+    telemetry_events: list[SessionTelemetryEventOut]
+    event_checkins: list[SessionEventCheckinOut]
+    quiz_submissions: list[SessionQuizSubmissionOut]
+
+
+class SessionDeletionCounts(BaseModel):
+    telemetry_events: int = Field(ge=0)
+    event_checkins: int = Field(ge=0)
+    quiz_submissions: int = Field(ge=0)
+    unlinked_contact_messages: int = Field(ge=0)
+
+
+class SessionDeletionResponse(BaseModel):
+    model_config = ConfigDict(
+        json_schema_extra={
+            "example": {
+                "session_id": "550e8400-e29b-41d4-a716-446655440000",
+                "deleted": {
+                    "telemetry_events": 12,
+                    "event_checkins": 1,
+                    "quiz_submissions": 1,
+                    "unlinked_contact_messages": 1,
+                },
+            }
+        }
+    )
+
+    session_id: UUID
+    deleted: SessionDeletionCounts
