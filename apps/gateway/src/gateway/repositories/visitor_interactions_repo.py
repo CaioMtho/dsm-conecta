@@ -276,6 +276,12 @@ class EventCheckinsRepository:
                 code="duplicate_checkin",
                 message="Presença já registrada para esta sessão neste evento.",
             ) from exc
+        except asyncpg.ForeignKeyViolationError as exc:
+            raise AppError(
+                status_code=404,
+                code="resource_not_found",
+                message="Evento não encontrado.",
+            ) from exc
         assert row is not None
         return EventCheckinCreatedRecord.from_row(row)
 

@@ -214,6 +214,21 @@ async def test_event_checkins_repository_lookup_insert_and_unique_violation():
     assert exc_info.value.status_code == 409
     assert exc_info.value.code == "duplicate_checkin"
 
+    pool.raise_on_fetchrow = asyncpg.ForeignKeyViolationError("foreign key violation")
+    with pytest.raises(AppError) as fk_exc_info:
+        await repo.create_checkin(
+            event_id=event_id,
+            session_id=session_id,
+            method="qr_code",
+            latitude=None,
+            longitude=None,
+            distance_meters=None,
+            checked_in_at=now,
+        )
+    assert fk_exc_info.value.status_code == 404
+    assert fk_exc_info.value.code == "resource_not_found"
+    assert fk_exc_info.value.message == "Evento não encontrado."
+
 
 async def test_sessions_repository_history_decodes_jsonb_and_deletes_in_single_transaction():
     pool = StubVisitorPool()

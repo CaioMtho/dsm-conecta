@@ -50,12 +50,21 @@ async def test_visitor_interactions_and_lgpd_end_to_end_against_timescaledb():
     other_session_id = uuid4()
     telemetry_event_id = uuid4()
     question_ids: list[UUID] = []
+    preexisting_published_question_ids: list[UUID] = []
     event_id: UUID | None = None
     contact_id: UUID | None = None
 
     async with app.router.lifespan_context(app):
         pool = app.state.db_pool
         try:
+            archived_rows = await pool.fetch(
+                "UPDATE quiz_questions SET status = 'arquivado' "
+                "WHERE status = 'publicado' RETURNING id"
+            )
+            preexisting_published_question_ids.extend(
+                row["id"] for row in archived_rows
+            )
+
             q1_id = await pool.fetchval(
                 "INSERT INTO quiz_questions (prompt, display_order, status) "
                 "VALUES ($1, 1, 'publicado') RETURNING id",
@@ -291,4 +300,10 @@ async def test_visitor_interactions_and_lgpd_end_to_end_against_timescaledb():
                 await pool.execute(
                     "DELETE FROM quiz_questions WHERE id = ANY($1::uuid[])",
                     question_ids,
+                )
+            if preexisting_published_question_ids:
+                await pool.execute(
+                    "UPDATE quiz_questions SET status = 'publicado' "
+                    "WHERE id = ANY($1::uuid[])",
+                    preexisting_published_question_ids,
                 )

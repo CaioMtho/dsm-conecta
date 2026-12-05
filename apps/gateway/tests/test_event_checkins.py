@@ -223,6 +223,52 @@ async def test_geolocation_checkin_rn04_rejects_150_1m_with_details(
     }
 
 
+async def test_geolocation_checkin_rounds_up_boundary_overage_in_details(
+    checkin_client: AsyncClient,
+    checkins_repo: InMemoryEventCheckinsRepository,
+):
+    event = checkins_repo.add_event(latitude=-23.66, longitude=-46.73)
+    visitor_lat = _offset_latitude_for_meters(-23.66, 150.002)
+
+    resp = await checkin_client.post(
+        f"/api/v1/events/{event.id}/check-in",
+        json={
+            "session_id": str(uuid4()),
+            "method": "geolocation",
+            "latitude": visitor_lat,
+            "longitude": -46.73,
+        },
+    )
+
+    assert resp.status_code == 422
+    err = resp.json()["error"]
+    assert err["code"] == "outside_geofence"
+    assert err["details"] == {
+        "distance_meters": 150.01,
+        "max_distance_meters": 150.0,
+    }
+
+
+async def test_checkin_service_rejects_naive_datetime_from_clock(
+    checkins_repo: InMemoryEventCheckinsRepository,
+):
+    from gateway.schemas.visitor_interactions import QrCodeCheckinRequest
+
+    event = checkins_repo.add_event()
+    naive_clock = FakeClock(datetime(2026, 11, 22, 15, 0, 0))  # noqa: DTZ001
+    service = EventCheckinService(repo=checkins_repo, clock=naive_clock)
+
+    with pytest.raises(ValueError, match="timezone-aware"):
+        await service.register_checkin(
+            event_id=event.id,
+            payload=QrCodeCheckinRequest(
+                session_id=uuid4(),
+                method="qr_code",
+                qr_token=event.qr_token,
+            ),
+        )
+
+
 async def test_geolocation_checkin_rejects_event_without_coordinates(
     checkin_client: AsyncClient,
     checkins_repo: InMemoryEventCheckinsRepository,
