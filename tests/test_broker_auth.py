@@ -19,6 +19,9 @@ SIMULATOR_PASS = os.getenv("MQTT_SIMULATOR_PASSWORD", "simulator_pass_dev")
 INGESTOR_USER = os.getenv("MQTT_INGESTOR_USER", "ingestor_user")
 INGESTOR_PASS = os.getenv("MQTT_INGESTOR_PASSWORD", "ingestor_pass_dev")
 
+GATEWAY_USER = os.getenv("MQTT_GATEWAY_USER", "gateway_user")
+GATEWAY_PASS = os.getenv("MQTT_GATEWAY_PASSWORD", "gateway_pass_dev")
+
 ADMIN_USER = os.getenv("MQTT_ADMIN_USER", "admin_user")
 ADMIN_PASS = os.getenv("MQTT_ADMIN_PASSWORD", "admin_pass_dev")
 
@@ -101,6 +104,7 @@ def test_valid_users_can_authenticate():
         (APP_USER, APP_PASS),
         (SIMULATOR_USER, SIMULATOR_PASS),
         (INGESTOR_USER, INGESTOR_PASS),
+        (GATEWAY_USER, GATEWAY_PASS),
         (ADMIN_USER, ADMIN_PASS),
     ]:
         client, rc = connect_client(username=user, password=pwd)
@@ -162,6 +166,79 @@ def test_acl_restrictions():
         assert len(violating_topics) == 0, "Mensagem não autorizada pela ACL foi entregue!"
 
     finally:
+        ingestor.disconnect()
+        ingestor.loop_stop()
+
+
+def test_gateway_user_read_only_acl():
+    gateway_messages: list[tuple[str, str]] = []
+    ingestor_messages: list[tuple[str, str]] = []
+    suback_codes: list[object] = []
+
+    gateway = mqtt.Client(callback_api_version=CallbackAPIVersion.VERSION2)
+    gateway.username_pw_set(GATEWAY_USER, GATEWAY_PASS)
+    gateway.on_message = lambda c, ud, msg: gateway_messages.append(
+        (msg.topic, msg.payload.decode())
+    )
+    gateway.on_subscribe = lambda c, ud, mid, reason_code_list, props=None: (
+        suback_codes.extend(reason_code_list)
+    )
+
+    ingestor = mqtt.Client(callback_api_version=CallbackAPIVersion.VERSION2)
+    ingestor.username_pw_set(INGESTOR_USER, INGESTOR_PASS)
+    ingestor.on_message = lambda c, ud, msg: ingestor_messages.append(
+        (msg.topic, msg.payload.decode())
+    )
+
+    gateway.connect(BROKER_HOST, BROKER_PORT, keepalive=10)
+    gateway.subscribe("dsm/prod/#", qos=1)
+    gateway.loop_start()
+
+    ingestor.connect(BROKER_HOST, BROKER_PORT, keepalive=10)
+    ingestor.subscribe("dsm/prod/#", qos=1)
+    ingestor.loop_start()
+
+    time.sleep(0.5)
+
+    try:
+        assert suback_codes, "SUBACK não recebido para gateway_user em dsm/prod/#"
+        assert all(not getattr(rc, "is_failure", False) for rc in suback_codes), (
+            f"Assinatura de gateway_user foi rejeitada: {suback_codes}"
+        )
+
+        app_client = mqtt.Client(callback_api_version=CallbackAPIVersion.VERSION2)
+        app_client.username_pw_set(APP_USER, APP_PASS)
+        app_client.connect(BROKER_HOST, BROKER_PORT, keepalive=10)
+        app_client.loop_start()
+        app_client.publish("dsm/prod/app/interacao/tela", "payload_gateway_read_ok", qos=1)
+        time.sleep(0.5)
+        app_client.disconnect()
+        app_client.loop_stop()
+
+        assert ("dsm/prod/app/interacao/tela", "payload_gateway_read_ok") in gateway_messages, (
+            "gateway_user não recebeu mensagem em dsm/prod/#"
+        )
+
+        gateway_pub = mqtt.Client(callback_api_version=CallbackAPIVersion.VERSION2)
+        gateway_pub.username_pw_set(GATEWAY_USER, GATEWAY_PASS)
+        gateway_pub.connect(BROKER_HOST, BROKER_PORT, keepalive=10)
+        gateway_pub.loop_start()
+        gateway_pub.publish("dsm/prod/app/interacao/tela", "payload_gateway_proibido", qos=1)
+        time.sleep(0.5)
+        gateway_pub.disconnect()
+        gateway_pub.loop_stop()
+
+        forbidden_delivered = [
+            msg
+            for msg in ingestor_messages + gateway_messages
+            if msg[1] == "payload_gateway_proibido"
+        ]
+        assert len(forbidden_delivered) == 0, (
+            "Publicação de gateway_user em dsm/prod/app/interacao/tela deveria ser negada pela ACL!"
+        )
+    finally:
+        gateway.disconnect()
+        gateway.loop_stop()
         ingestor.disconnect()
         ingestor.loop_stop()
 
