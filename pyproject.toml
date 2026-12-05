@@ -25,6 +25,11 @@ markers = [
     "integration: testes de integração que exigem os serviços de infraestrutura em execução (TimescaleDB, broker MQTT e Nginx)",
 ]
 
+[tool.coverage.run]
+omit = [
+    "*/tests/*",
+]
+
 [dependency-groups]
 dev = [
     "paho-mqtt>=2.1.0",
