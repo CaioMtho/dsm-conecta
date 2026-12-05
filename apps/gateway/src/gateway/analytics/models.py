@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 AnomalyReason = Literal[
     "zscore_exceeded",
@@ -47,6 +47,36 @@ class AnomalyAlert(BaseModel):
 
 
 class RealtimeSnapshot(BaseModel):
+    model_config = ConfigDict(
+        json_schema_extra={
+            "example": {
+                "window": "5m",
+                "generated_at": "2026-12-05T18:00:00Z",
+                "active_visitors": 18,
+                "total_events": 142,
+                "stand_visitor_count": 35,
+                "event_checkins": {"550e8400-e29b-41d4-a716-446655440010": 12},
+                "top_contents": [{"screen_name": "/projects", "access_count": 48}],
+                "quiz_distribution": {
+                    "frontend_mobile": {"count": 5, "percentage": 25.0},
+                    "backend_dados": {"count": 7, "percentage": 35.0},
+                    "infra_iot": {"count": 3, "percentage": 15.0},
+                    "fullstack": {"count": 5, "percentage": 25.0},
+                },
+                "anomaly_status": {
+                    "bucket_size_seconds": 10,
+                    "current_count": 6,
+                    "moving_average": 4.2,
+                    "std_dev": 1.1,
+                    "z_score": 1.64,
+                    "threshold": 2.0,
+                    "is_anomaly": False,
+                },
+                "recent_alerts": [],
+            }
+        }
+    )
+
     window: str
     generated_at: datetime
     active_visitors: int = Field(ge=0)
