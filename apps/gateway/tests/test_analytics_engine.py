@@ -364,6 +364,7 @@ def test_anomaly_exact_sma_stddev_zscore_trigger_and_cooldown():
     assert snap_at_threshold.anomaly_status.moving_average == pytest.approx(4.0)
     assert snap_at_threshold.anomaly_status.std_dev == pytest.approx(1.0)
     assert snap_at_threshold.anomaly_status.z_score == pytest.approx(2.0)
+    assert snap_at_threshold.anomaly_status.threshold == pytest.approx(2.0)
     assert snap_at_threshold.anomaly_status.is_anomaly is False
 
     trigger_res = engine.ingest(make_event(timestamp=clock.current))
@@ -386,6 +387,7 @@ def test_anomaly_exact_sma_stddev_zscore_trigger_and_cooldown():
     snap_after = engine.get_snapshot()
     assert snap_after.anomaly_status.is_anomaly is True
     assert snap_after.anomaly_status.z_score == pytest.approx(4.0)
+    assert snap_after.anomaly_status.threshold == pytest.approx(alert.threshold)
     assert len(snap_after.recent_alerts) == 1
     assert snap_after.recent_alerts[0].alert_id == alert.alert_id
 
@@ -442,6 +444,8 @@ def test_anomaly_spike_from_zero_baseline_and_cooldown():
         res = engine.ingest(make_event(timestamp=clock.current))
         assert res.alert is None
 
+    assert engine.get_snapshot().anomaly_status.threshold == pytest.approx(2.0)
+
     res_10 = engine.ingest(make_event(timestamp=clock.current))
     assert res_10.alert is not None
     assert res_10.alert.reason == "spike_from_zero_baseline"
@@ -449,6 +453,11 @@ def test_anomaly_spike_from_zero_baseline_and_cooldown():
     assert res_10.alert.moving_average == 0.0
     assert res_10.alert.std_dev == 0.0
     assert res_10.alert.current_count == 10
+    assert res_10.alert.threshold == pytest.approx(10.0)
+
+    snap_spike = engine.get_snapshot()
+    assert snap_spike.anomaly_status.is_anomaly is True
+    assert snap_spike.anomaly_status.threshold == pytest.approx(res_10.alert.threshold)
 
     res_11 = engine.ingest(make_event(timestamp=clock.current))
     assert res_11.alert is None
@@ -580,3 +589,35 @@ def test_engine_handles_naive_clock_and_default_clock():
     engine_default = RealtimeAnalyticsEngine()
     assert engine_default.get_snapshot().generated_at.tzinfo == UTC
     assert engine_default.recent_alerts == []
+
+
+def test_anomaly_flat_baseline_threshold_symmetry_with_distinct_multiplier():
+    clock = FakeClock()
+    engine = RealtimeAnalyticsEngine(
+        clock=clock,
+        anomaly_min_buckets=6,
+        anomaly_zscore_threshold=2.0,
+        anomaly_flat_multiplier=3.5,
+    )
+
+    assert engine.get_snapshot().anomaly_status.threshold == pytest.approx(2.0)
+
+    for _ in range(6):
+        for _ in range(2):
+            assert engine.ingest(make_event(timestamp=clock.current)).alert is None
+        clock.advance(seconds=10)
+
+    for _ in range(7):
+        assert engine.ingest(make_event(timestamp=clock.current)).alert is None
+
+    assert engine.get_snapshot().anomaly_status.threshold == pytest.approx(2.0)
+
+    res_8 = engine.ingest(make_event(timestamp=clock.current))
+    assert res_8.alert is not None
+    assert res_8.alert.reason == "flat_baseline_spike"
+    assert res_8.alert.threshold == pytest.approx(3.5)
+
+    snap = engine.get_snapshot()
+    assert snap.anomaly_status.is_anomaly is True
+    assert snap.anomaly_status.threshold == pytest.approx(res_8.alert.threshold)
+    assert snap.anomaly_status.threshold == pytest.approx(3.5)
