@@ -49,6 +49,8 @@ class GatewaySettings(BaseSettings):
     anomaly_zscore_threshold: float = Field(default=2.0, gt=0)
     anomaly_zero_baseline_min_count: int = Field(default=10, ge=1)
     anomaly_flat_multiplier: float = Field(default=2.0, gt=0)
+    ws_coalesce_ms: int = Field(default=250, ge=0)
+    ws_heartbeat_seconds: float = Field(default=30.0, gt=0)
 
     @field_validator("database_url")
     @classmethod

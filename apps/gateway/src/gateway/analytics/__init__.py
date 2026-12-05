@@ -55,8 +55,27 @@ def configure_analytics(application: FastAPI, settings: GatewaySettings) -> None
         on_status_change=_update_mqtt_status,
     )
 
+    from gateway.ws.manager import MetricsWebSocketManager
+
+    ws_manager = MetricsWebSocketManager(
+        engine=engine,
+        coalesce_interval_seconds=settings.ws_coalesce_ms / 1000.0,
+        heartbeat_interval_seconds=settings.ws_heartbeat_seconds,
+    )
+    consumer.add_listener(ws_manager.on_analytics_event)
+
     application.state.analytics_engine = engine
     application.state.mqtt_consumer = consumer
+    application.state.ws_manager = ws_manager
+
+    async def _start_ws_manager(app: FastAPI) -> None:
+        await app.state.ws_manager.start()
+
+    async def _stop_ws_manager(app: FastAPI) -> None:
+        await app.state.ws_manager.stop()
+
+    application.state.startup_hooks.append(_start_ws_manager)
+    application.state.shutdown_hooks.append(_stop_ws_manager)
 
     if settings.mqtt_enabled:
         async def _start_mqtt_consumer(app: FastAPI) -> None:

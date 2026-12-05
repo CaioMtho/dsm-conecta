@@ -30,6 +30,7 @@ from gateway.routers import public_content as public_content_router
 from gateway.routers import visitor_interactions as visitor_interactions_router
 from gateway.security import get_dummy_password_hash
 from gateway.services.auth_service import AuthService
+from gateway.ws import router as ws_router
 
 logger = logging.getLogger("gateway.main")
 
@@ -136,6 +137,7 @@ def create_app(
     application.include_router(public_content_router.router)
     application.include_router(admin_content_router.router)
     application.include_router(visitor_interactions_router.router)
+    application.include_router(ws_router)
     return application
 
 
