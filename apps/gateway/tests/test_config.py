@@ -199,3 +199,112 @@ def test_deployment_files_include_gateway_env_and_proxy_headers():
             "REQUIRE_HTTPS_ADMIN",
         ):
             assert var in content
+
+
+def test_mqtt_and_anomaly_settings_defaults_env_and_validation(
+    monkeypatch: pytest.MonkeyPatch,
+):
+    for var in (
+        "MQTT_ENABLED",
+        "MQTT_BROKER_HOST",
+        "MQTT_BROKER_PORT",
+        "MQTT_BROKER_USER",
+        "MQTT_BROKER_PASSWORD",
+        "ANOMALY_WINDOW",
+        "ANOMALY_BUCKET_SECONDS",
+        "ANOMALY_MIN_BUCKETS",
+        "ANOMALY_ZSCORE_THRESHOLD",
+        "ANOMALY_ZERO_BASELINE_MIN_COUNT",
+        "ANOMALY_FLAT_MULTIPLIER",
+    ):
+        monkeypatch.delenv(var, raising=False)
+
+    defaults = GatewaySettings()
+    assert defaults.mqtt_enabled is False
+    assert defaults.mqtt_broker_host == "broker"
+    assert defaults.mqtt_broker_port == 1883
+    assert defaults.mqtt_broker_user == "gateway_user"
+    assert defaults.mqtt_broker_password.get_secret_value() == "gateway_pass_dev"
+    assert defaults.anomaly_window == "5m"
+    assert defaults.anomaly_bucket_seconds == 10
+    assert defaults.anomaly_min_buckets == 6
+    assert defaults.anomaly_zscore_threshold == 2.0
+    assert defaults.anomaly_zero_baseline_min_count == 10
+    assert defaults.anomaly_flat_multiplier == 2.0
+
+    monkeypatch.setenv("MQTT_ENABLED", "true")
+    monkeypatch.setenv("MQTT_BROKER_HOST", "mqtt.internal")
+    monkeypatch.setenv("MQTT_BROKER_PORT", "1884")
+    monkeypatch.setenv("MQTT_BROKER_USER", "gw_prod")
+    monkeypatch.setenv("MQTT_BROKER_PASSWORD", "UltraSecretMqttPass!42")
+    monkeypatch.setenv("ANOMALY_WINDOW", "15m")
+    monkeypatch.setenv("ANOMALY_BUCKET_SECONDS", "15")
+    monkeypatch.setenv("ANOMALY_MIN_BUCKETS", "8")
+    monkeypatch.setenv("ANOMALY_ZSCORE_THRESHOLD", "2.5")
+    monkeypatch.setenv("ANOMALY_ZERO_BASELINE_MIN_COUNT", "12")
+    monkeypatch.setenv("ANOMALY_FLAT_MULTIPLIER", "3.0")
+
+    loaded = GatewaySettings()
+    assert loaded.mqtt_enabled is True
+    assert loaded.mqtt_broker_host == "mqtt.internal"
+    assert loaded.mqtt_broker_port == 1884
+    assert loaded.mqtt_broker_user == "gw_prod"
+    assert loaded.mqtt_broker_password.get_secret_value() == "UltraSecretMqttPass!42"
+    assert "UltraSecretMqttPass!42" not in f"{loaded!r}\n{loaded!s}"
+    assert loaded.anomaly_window == "15m"
+    assert loaded.anomaly_bucket_seconds == 15
+    assert loaded.anomaly_min_buckets == 8
+    assert loaded.anomaly_zscore_threshold == 2.5
+    assert loaded.anomaly_zero_baseline_min_count == 12
+    assert loaded.anomaly_flat_multiplier == 3.0
+
+    with pytest.raises(ValidationError):
+        GatewaySettings(anomaly_window="1m", anomaly_bucket_seconds=45)
+
+
+def test_broker_acl_entrypoint_and_compose_include_gateway_user():
+    acl = (REPO_ROOT / "deployments" / "docker" / "mosquitto.acl").read_text(
+        encoding="utf-8"
+    )
+    assert "user gateway_user\ntopic read dsm/prod/#" in acl
+
+    entrypoint = (
+        REPO_ROOT / "deployments" / "docker" / "entrypoint-broker.sh"
+    ).read_text(encoding="utf-8")
+    assert 'add_user "${MQTT_GATEWAY_USER:-gateway_user}"' in entrypoint
+
+    compose = (REPO_ROOT / "deployments" / "docker-compose.yml").read_text(
+        encoding="utf-8"
+    )
+    for var in (
+        "MQTT_GATEWAY_USER",
+        "MQTT_GATEWAY_PASSWORD",
+        "MQTT_BROKER_USER",
+        "MQTT_BROKER_PASSWORD",
+        "MQTT_ENABLED",
+        "ANOMALY_WINDOW",
+        "ANOMALY_BUCKET_SECONDS",
+        "ANOMALY_MIN_BUCKETS",
+        "ANOMALY_ZSCORE_THRESHOLD",
+        "ANOMALY_ZERO_BASELINE_MIN_COUNT",
+        "ANOMALY_FLAT_MULTIPLIER",
+    ):
+        assert var in compose
+
+    for env_path in (
+        REPO_ROOT / ".env.example",
+        REPO_ROOT / "deployments" / ".env.example",
+    ):
+        content = env_path.read_text(encoding="utf-8")
+        for var in (
+            "MQTT_GATEWAY_USER",
+            "MQTT_GATEWAY_PASSWORD",
+            "MQTT_ENABLED",
+            "ANOMALY_WINDOW",
+            "ANOMALY_BUCKET_SECONDS",
+            "ANOMALY_MIN_BUCKETS",
+            "ANOMALY_ZSCORE_THRESHOLD",
+            "ANOMALY_ZERO_BASELINE_MIN_COUNT",
+            "ANOMALY_FLAT_MULTIPLIER",
+        ):
+            assert var in content

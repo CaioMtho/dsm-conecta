@@ -33,6 +33,22 @@ class GatewaySettings(BaseSettings):
         "http://localhost:8080,http://localhost:3000,http://localhost"
     )
     require_https_admin: bool = False
+    mqtt_enabled: bool = False
+    mqtt_broker_host: str = "broker"
+    mqtt_broker_port: int = Field(default=1883, ge=1, le=65535)
+    mqtt_broker_user: str = "gateway_user"
+    mqtt_broker_password: SecretStr = Field(
+        default=SecretStr("gateway_pass_dev"),
+        repr=False,
+    )
+    mqtt_topic: str = "dsm/prod/#"
+    mqtt_qos: Literal[0, 1, 2] = 1
+    anomaly_window: Literal["1m", "5m", "15m", "60m"] = "5m"
+    anomaly_bucket_seconds: int = Field(default=10, gt=0)
+    anomaly_min_buckets: int = Field(default=6, ge=1)
+    anomaly_zscore_threshold: float = Field(default=2.0, gt=0)
+    anomaly_zero_baseline_min_count: int = Field(default=10, ge=1)
+    anomaly_flat_multiplier: float = Field(default=2.0, gt=0)
 
     @field_validator("database_url")
     @classmethod
@@ -80,6 +96,17 @@ class GatewaySettings(BaseSettings):
                 "CORS_ALLOWED_ORIGINS não permite wildcard '*' com credenciais habilitadas."
             )
         return value
+
+    @model_validator(mode="after")
+    def _validate_anomaly_bucket_geometry(self) -> "GatewaySettings":
+        window_seconds = {"1m": 60, "5m": 300, "15m": 900, "60m": 3600}[
+            self.anomaly_window
+        ]
+        if window_seconds // self.anomaly_bucket_seconds < 2:
+            raise ValueError(
+                "ANOMALY_BUCKET_SECONDS deve permitir ao menos 2 buckets na ANOMALY_WINDOW."
+            )
+        return self
 
     @model_validator(mode="after")
     def _reject_dev_secrets_in_hardened_mode(self) -> "GatewaySettings":
