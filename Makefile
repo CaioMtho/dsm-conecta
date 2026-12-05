@@ -1,6 +1,6 @@
 FLUTTER ?= $(shell command -v fvm >/dev/null 2>&1 && echo "fvm flutter" || echo "flutter")
 
-.PHONY: install up-all up-dev up-infra run-simulator run-client-dev run-client-remote test test-broker-auth test-integration verify-mqtt lint
+.PHONY: install up-all up-dev up-infra run-simulator run-client-dev run-client-remote test test-ingestor test-broker-auth test-integration verify-mqtt lint
 
 install:
 	uv sync --all-packages
@@ -25,8 +25,11 @@ run-simulator:
 	cd apps/simulator && uv run python -m simulator.main
 
 test:
-	uv run pytest
+	uv run pytest --cov=apps/ingestor --cov-report=term-missing --cov-fail-under=70
 	cd apps/client && $(FLUTTER) test
+
+test-ingestor:
+	uv run pytest apps/ingestor/tests --cov=apps/ingestor --cov-report=term-missing --cov-fail-under=70
 
 test-broker-auth:
 	uv run pytest tests/test_broker_auth.py
