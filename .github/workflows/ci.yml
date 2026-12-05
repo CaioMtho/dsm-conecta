@@ -24,7 +24,7 @@ jobs:
       - name: Lint Python
         run: uv run ruff check .
       - name: Test Python
-        run: uv run pytest -m "not integration"
+        run: uv run pytest -m "not integration" --cov=apps/ingestor --cov-report=term-missing --cov-fail-under=70
 
   test-integration:
     runs-on: ubuntu-latest

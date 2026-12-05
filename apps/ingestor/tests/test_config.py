@@ -135,3 +135,24 @@ def test_config_fallback_encodes_special_characters_in_dsn():
 def test_config_rejects_invalid_values(env_override: dict[str, str]):
     with pytest.raises(ValueError):
         IngestorConfig.from_env(env_override)
+
+
+@pytest.mark.parametrize(
+    ("raw_value", "expected"),
+    [
+        ("true", True),
+        ("1", True),
+        ("  Yes ", True),
+        ("false", False),
+        ("0", False),
+        ("NO", False),
+        ("", None),
+        ("   ", None),
+    ],
+)
+def test_config_parses_optional_bool_values(raw_value: str, expected: bool | None):
+    env = {"MQTT_CLEAN_SESSION": raw_value, "MQTT_CLIENT_ID": "ingestor-bool-test"}
+
+    cfg = IngestorConfig.from_env(env)
+
+    assert cfg.mqtt_clean_session is expected
