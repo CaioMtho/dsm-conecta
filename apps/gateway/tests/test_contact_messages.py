@@ -131,6 +131,24 @@ async def test_post_contact_message_returns_201_with_full_and_minimal_payloads(
     assert contact_repo.messages[1]["sender_email"] is None
 
 
+@pytest.mark.parametrize("raw_email", ["", "   "])
+async def test_post_contact_message_normalizes_blank_sender_email_to_none(
+    contact_client: AsyncClient,
+    contact_repo: InMemoryContactMessagesRepository,
+    raw_email: str,
+):
+    resp = await contact_client.post(
+        "/api/v1/contact-messages",
+        json={
+            "sender_email": raw_email,
+            "subject": "Assunto",
+            "message": "Mensagem válida com dez caracteres.",
+        },
+    )
+    assert resp.status_code == 201
+    assert contact_repo.messages[-1]["sender_email"] is None
+
+
 @pytest.mark.parametrize(
     "payload",
     [
@@ -147,6 +165,11 @@ async def test_post_contact_message_returns_201_with_full_and_minimal_payloads(
         },
         {
             "sender_email": "email-invalido",
+            "subject": "Assunto",
+            "message": "Mensagem válida com dez caracteres.",
+        },
+        {
+            "sender_email": 123,
             "subject": "Assunto",
             "message": "Mensagem válida com dez caracteres.",
         },
