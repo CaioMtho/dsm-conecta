@@ -473,3 +473,179 @@ async def test_ingestor_service_end_to_end_mqtt_to_timescaledb(
         event_1.event_id: event_1.payload,
         event_2.event_id: event_2.payload,
     }
+
+
+async def test_repository_insert_events_batch_with_real_timescaledb(
+    telemetry_repository: TelemetryRepository,
+    db_dsn: str,
+    cleanup_event_ids: list[uuid.UUID],
+):
+    existing_ts = datetime.now(UTC).replace(microsecond=0)
+    existing = _make_event(timestamp=existing_ts)
+    new_ts = existing_ts + timedelta(seconds=1)
+    new_id = str(uuid.uuid4())
+    new_utc = _make_event(event_id=new_id, timestamp=new_ts)
+    new_brt = _make_event(
+        event_id=new_id,
+        timestamp=new_ts.astimezone(timezone(timedelta(hours=-3))),
+    )
+    second_new = _make_event(timestamp=existing_ts + timedelta(seconds=2))
+
+    cleanup_event_ids.extend(
+        [
+            uuid.UUID(existing.event_id),
+            uuid.UUID(new_id),
+            uuid.UUID(second_new.event_id),
+        ]
+    )
+
+    assert await telemetry_repository.insert_event(existing) is True
+
+    results = await telemetry_repository.insert_events_batch(
+        [existing, new_utc, new_brt, second_new]
+    )
+    assert results == [False, True, False, True]
+
+    conn = await asyncpg.connect(dsn=db_dsn)
+    try:
+        count = await conn.fetchval(
+            "SELECT count(*) FROM telemetry_events WHERE event_id = ANY($1::uuid[])",
+            [
+                uuid.UUID(existing.event_id),
+                uuid.UUID(new_id),
+                uuid.UUID(second_new.event_id),
+            ],
+        )
+    finally:
+        await conn.close()
+
+    assert count == 3
+
+
+async def test_ingestor_multi_instance_shared_subscription_end_to_end(
+    db_dsn: str,
+    broker_config: IngestorConfig,
+    cleanup_event_ids: list[uuid.UUID],
+):
+    run_id = uuid.uuid4().hex[:10]
+    topic_prefix = f"dsm/prod/app/integration/{run_id}"
+    events_topic = f"{topic_prefix}/events"
+    shared_topic = f"$share/ingestors/{topic_prefix}/#"
+
+    events = [
+        _make_event(payload={"screen_name": f"screen_{i}", "run_id": run_id})
+        for i in range(6)
+    ]
+    cleanup_event_ids.extend(uuid.UUID(e.event_id) for e in events)
+
+    streams: list[io.StringIO] = []
+    stop_events: list[asyncio.Event] = []
+    tasks: list[asyncio.Task[None]] = []
+
+    for idx in range(2):
+        cfg = IngestorConfig(
+            database_url=db_dsn,
+            mqtt_host=broker_config.mqtt_host,
+            mqtt_port=broker_config.mqtt_port,
+            mqtt_username=broker_config.mqtt_username,
+            mqtt_password=broker_config.mqtt_password,
+            mqtt_topic=shared_topic,
+            mqtt_protocol_version=5,
+            mqtt_qos=1,
+            batch_size=4,
+            batch_flush_interval_seconds=0.05,
+            reconnect_initial_delay=0.1,
+            reconnect_max_delay=0.5,
+        )
+        logger, stream = _make_json_logger(f"test.ingestor.shared.{run_id}.{idx}")
+        repo = TelemetryRepository(
+            dsn=db_dsn, min_size=1, max_size=3, command_timeout=5.0
+        )
+        service = IngestorService(config=cfg, repository=repo, logger=logger)
+        stop_event = asyncio.Event()
+        streams.append(stream)
+        stop_events.append(stop_event)
+        tasks.append(asyncio.create_task(service.run(stop_event=stop_event)))
+
+    def _all_logged_events() -> list[str]:
+        result: list[str] = []
+        for stream in streams:
+            raw = stream.getvalue().strip()
+            if raw:
+                result.extend(json.loads(line)["event"] for line in raw.splitlines())
+        return result
+
+    async def _wait_for(predicate, timeout: float = 10.0) -> bool:
+        deadline = asyncio.get_running_loop().time() + timeout
+        while asyncio.get_running_loop().time() < deadline:
+            if predicate():
+                return True
+            await asyncio.sleep(0.05)
+        return False
+
+    try:
+        both_subscribed = await _wait_for(
+            lambda: all(
+                "mqtt_connected_and_subscribed" in stream.getvalue()
+                for stream in streams
+            ),
+            timeout=10.0,
+        )
+        assert both_subscribed, (
+            "Réplicas não assinaram o tópico compartilhado a tempo. "
+            f"Logs: {[stream.getvalue() for stream in streams]}"
+        )
+
+        for event in [*events, *events]:
+            await asyncio.to_thread(
+                _publish_mqtt,
+                broker_config.mqtt_host,
+                broker_config.mqtt_port,
+                events_topic,
+                event.model_dump_json(),
+            )
+
+        done = await _wait_for(
+            lambda: (
+                _all_logged_events().count("event_persisted")
+                + _all_logged_events().count("event_duplicate_ignored")
+                >= len(events) * 2
+            ),
+            timeout=10.0,
+        )
+        assert done, (
+            "Nem todos os eventos publicados foram processados pelas réplicas. "
+            f"Logs: {[stream.getvalue() for stream in streams]}"
+        )
+    finally:
+        for stop_event in stop_events:
+            stop_event.set()
+        await asyncio.wait_for(asyncio.gather(*tasks), timeout=10.0)
+
+    conn = await asyncpg.connect(dsn=db_dsn)
+    try:
+        count = await conn.fetchval(
+            "SELECT count(*) FROM telemetry_events WHERE event_id = ANY($1::uuid[])",
+            [uuid.UUID(e.event_id) for e in events],
+        )
+    finally:
+        await conn.close()
+
+    assert count == len(events)
+    all_events = _all_logged_events()
+    assert all_events.count("event_persisted") == len(events)
+    assert all_events.count("event_duplicate_ignored") == len(events)
+
+    per_replica_handled = [
+        sum(
+            1
+            for line in stream.getvalue().strip().splitlines()
+            if json.loads(line)["event"]
+            in ("event_persisted", "event_duplicate_ignored")
+        )
+        for stream in streams
+    ]
+    assert sum(per_replica_handled) == len(events) * 2
+    assert all(handled >= 1 for handled in per_replica_handled), (
+        f"Distribuição esperada entre réplicas não ocorreu: {per_replica_handled}"
+    )
