@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/design_system/design_system.dart';
 import '../../core/privacy/consent_state.dart';
 import '../../core/privacy/privacy_notifier.dart';
 
@@ -29,108 +30,122 @@ class _ConsentDialogState extends ConsumerState<ConsentDialog> {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+
     return PopScope(
       canPop: false,
       child: AlertDialog(
-      title: const Row(
-        children: [
-          Icon(Icons.privacy_tip_outlined, color: Colors.deepPurple),
-          SizedBox(width: 8),
-          Expanded(
-            child: Text(
-              'Privacidade e Consentimento',
-              style: TextStyle(fontSize: 18),
-            ),
-          ),
-        ],
-      ),
-      content: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
+        title: Row(
           children: [
-            const Text(
-              'Em conformidade com a LGPD (Lei nº 13.709/2018), o DSM Conecta solicita sua autorização para coletar métricas de uso anonimizadas durante sua visita. '
-              'Toda telemetria é associada unicamente a um identificador aleatório e descartável de sessão, sem qualquer vínculo com seus dados pessoais.',
-              style: TextStyle(fontSize: 14),
+            Icon(Icons.privacy_tip_outlined, color: colorScheme.primary),
+            const SizedBox(width: AppSpacing.sm),
+            Expanded(
+              child: Text(
+                'Privacidade e Consentimento',
+                style: theme.textTheme.titleLarge,
+              ),
             ),
-            const SizedBox(height: 12),
-            if (!_isCustomizing)
-              TextButton.icon(
-                key: const Key('btn_personalizar_toggle'),
-                onPressed: () {
-                  setState(() {
-                    _isCustomizing = true;
-                  });
-                },
-                icon: const Icon(Icons.tune),
-                label: const Text('Personalizar'),
-              )
-            else ...[
-              const Divider(),
-              SwitchListTile(
-                key: const Key('switch_telemetry'),
-                title: const Text('Telemetria de Navegação'),
-                subtitle: const Text('Métricas de telas visualizadas e interações.'),
-                value: _telemetryAccepted,
-                onChanged: (val) {
-                  setState(() {
-                    _telemetryAccepted = val;
-                  });
-                },
-              ),
-              SwitchListTile(
-                key: const Key('switch_sensors'),
-                title: const Text('Sensores do Dispositivo'),
-                subtitle: const Text('Leituras contextuais de acelerômetro e movimento.'),
-                value: _sensorsAccepted,
-                onChanged: (val) {
-                  setState(() {
-                    _sensorsAccepted = val;
-                  });
-                },
-              ),
-            ],
           ],
         ),
-      ),
-      actions: [
-        TextButton(
-          key: const Key('btn_recusar'),
-          onPressed: () async {
-            await ref.read(privacyNotifierProvider.notifier).reject();
-            if (context.mounted && Navigator.of(context).canPop()) {
-              Navigator.of(context).pop();
-            }
-          },
-          child: const Text('Recusar', style: TextStyle(color: Colors.red)),
-        ),
-        if (_isCustomizing)
-          FilledButton(
-            key: const Key('btn_salvar_personalizado'),
-            onPressed: () async {
-              await ref.read(privacyNotifierProvider.notifier).acceptCustom(
-                    telemetry: _telemetryAccepted,
-                    sensors: _sensorsAccepted,
-                  );
-              if (context.mounted && Navigator.of(context).canPop()) {
-                Navigator.of(context).pop();
-              }
-            },
-            child: const Text('Salvar Preferências'),
-          )
-        else
-          FilledButton(
-            key: const Key('btn_aceitar_todos'),
-            onPressed: () async {
-              await ref.read(privacyNotifierProvider.notifier).acceptAll();
-              if (context.mounted && Navigator.of(context).canPop()) {
-                Navigator.of(context).pop();
-              }
-            },
-            child: const Text('Aceitar Todos'),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Em conformidade com a LGPD (Lei nº 13.709/2018), o DSM Conecta solicita sua autorização para coletar métricas de uso anonimizadas durante sua visita. '
+                'Toda telemetria é associada unicamente a um identificador aleatório e descartável de sessão, sem qualquer vínculo com seus dados pessoais.',
+                style: theme.textTheme.bodyMedium,
+              ),
+              const SizedBox(height: AppSpacing.sm + AppSpacing.xs),
+              if (!_isCustomizing)
+                DsButton(
+                  key: const Key('btn_personalizar_toggle'),
+                  label: 'Personalizar',
+                  icon: Icons.tune,
+                  variant: DsButtonVariant.text,
+                  size: DsButtonSize.small,
+                  onPressed: () {
+                    setState(() {
+                      _isCustomizing = true;
+                    });
+                  },
+                )
+              else ...[
+                const Divider(),
+                SwitchListTile(
+                  key: const Key('switch_telemetry'),
+                  title: const Text('Telemetria de Navegação'),
+                  subtitle: const Text(
+                    'Métricas de telas visualizadas e interações.',
+                  ),
+                  value: _telemetryAccepted,
+                  onChanged: (val) {
+                    setState(() {
+                      _telemetryAccepted = val;
+                    });
+                  },
+                ),
+                SwitchListTile(
+                  key: const Key('switch_sensors'),
+                  title: const Text('Sensores do Dispositivo'),
+                  subtitle: const Text(
+                    'Leituras contextuais de acelerômetro e movimento.',
+                  ),
+                  value: _sensorsAccepted,
+                  onChanged: (val) {
+                    setState(() {
+                      _sensorsAccepted = val;
+                    });
+                  },
+                ),
+              ],
+            ],
           ),
-      ],
+        ),
+        actions: [
+          DsButton(
+            key: const Key('btn_recusar'),
+            label: 'Recusar',
+            variant: DsButtonVariant.text,
+            size: DsButtonSize.small,
+            isDestructive: true,
+            onPressed: () async {
+              await ref.read(privacyNotifierProvider.notifier).reject();
+              if (context.mounted && Navigator.of(context).canPop()) {
+                Navigator.of(context).pop();
+              }
+            },
+          ),
+          if (_isCustomizing)
+            DsButton(
+              key: const Key('btn_salvar_personalizado'),
+              label: 'Salvar Preferências',
+              size: DsButtonSize.small,
+              onPressed: () async {
+                await ref.read(privacyNotifierProvider.notifier).acceptCustom(
+                      telemetry: _telemetryAccepted,
+                      sensors: _sensorsAccepted,
+                    );
+                if (context.mounted && Navigator.of(context).canPop()) {
+                  Navigator.of(context).pop();
+                }
+              },
+            )
+          else
+            DsButton(
+              key: const Key('btn_aceitar_todos'),
+              label: 'Aceitar Todos',
+              size: DsButtonSize.small,
+              onPressed: () async {
+                await ref.read(privacyNotifierProvider.notifier).acceptAll();
+                if (context.mounted && Navigator.of(context).canPop()) {
+                  Navigator.of(context).pop();
+                }
+              },
+            ),
+        ],
       ),
     );
   }

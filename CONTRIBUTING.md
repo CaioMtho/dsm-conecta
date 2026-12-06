@@ -79,14 +79,24 @@ fvm flutter run
 
 ---
 
-## 5. Diretrizes de Comentários no Código
+## 5. Design System e Acessibilidade Flutter (`apps/client`)
+
+Todas as telas e widgets do cliente Flutter devem seguir o Design System institucional descrito em [docs/design-system.md](docs/design-system.md):
+
+- **Zero cores ou tipografias hardcoded:** não utilize `Colors.*`, `Color(0xFF...)` nem `TextStyle(fontSize: ...)` fora de `apps/client/lib/core/design_system/`.
+- **Consumo obrigatório via tema e componentes `Ds*`:** use `Theme.of(context)`, `context.customColors`, `AppSpacing`, `AppRadius`, `AppElevation` e os componentes `DsButton`, `DsCard`, `DsTextField`, `DsBadge`, `DsChip` e `DsAppBar`.
+- **Suporte Desktop, Web e Acessibilidade (`RNF01`, `RNF19`):** todo elemento interativo deve oferecer estado de hover, foco visível por teclado, cursor `SystemMouseCursors.click`, rótulos `Semantics` adequados e layout resiliente a `TextScaler.linear(2.0)`.
+
+---
+
+## 6. Diretrizes de Comentários no Código
 
 - **Proibido Narrar o Óbvio**: Comentários que apenas descrevem o que o código faz ou redundantes são estritamente proibidos. O código deve ser autoexplicativo e não ser usado como repositório de documentação.
 - **Comentários Permitidos**: Devem existir unicamente para registrar contextos não triviais, decisões arquiteturais, restrições externas ou detalhes sutis indispensáveis para quem for ler e manter o código.
 
 ---
 
-## 6. Comandos de Validação Local
+## 7. Comandos de Validação Local
 
 Antes de abrir um Pull Request ou solicitar revisão, execute a suíte de verificações locais:
 
@@ -107,7 +117,7 @@ CI_REQUIRE_INTEGRATION=1 uv run pytest -m integration -v
 
 ---
 
-## 7. Fluxo de Pull Requests e Revisão
+## 8. Fluxo de Pull Requests e Revisão
 
 1. Crie uma branch a partir da `main` com nome semântico (ex: `feat/<issue-numero>-<descricao>`, `fix/<issue-numero>-<descricao>`).
 2. Mantenha os commits organizados e atômicos seguindo o Conventional Commits.

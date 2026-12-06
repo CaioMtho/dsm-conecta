@@ -1,8 +1,10 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'core/design_system/design_system.dart';
 import 'core/navigation/telemetry_route_observer.dart';
 import 'core/network/mqtt/mqtt_service.dart';
 import 'core/privacy/consent_state.dart';
@@ -11,9 +13,9 @@ import 'core/privacy/privacy_storage.dart';
 import 'core/sensors/sensor_providers.dart';
 import 'core/telemetry/buffer/telemetry_buffer_storage.dart';
 import 'core/telemetry/telemetry_gatekeeper.dart';
+import 'features/design_system_gallery/design_system_gallery_screen.dart';
 import 'features/privacy/consent_dialog.dart';
 import 'features/settings/settings_screen.dart';
-import 'features/status/mqtt_status_icon.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -39,13 +41,13 @@ class MyApp extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final routeObserver = ref.watch(telemetryRouteObserverProvider);
+    final themeMode = ref.watch(themeModeProvider);
 
     return MaterialApp(
       title: 'DSM Conecta',
-      theme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(seedColor: Colors.deepPurple),
-        useMaterial3: true,
-      ),
+      theme: AppTheme.light(),
+      darkTheme: AppTheme.dark(),
+      themeMode: themeMode,
       navigatorObservers: [routeObserver],
       home: const PrivacyGate(child: MyHomePage(title: 'DSM Conecta')),
     );
@@ -120,12 +122,29 @@ class _MyHomePageState extends State<MyHomePage> {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+
     return Scaffold(
-      appBar: AppBar(
-        backgroundColor: Theme.of(context).colorScheme.inversePrimary,
-        title: Text(widget.title),
+      appBar: DsAppBar(
+        title: widget.title,
+        showConnectivityIndicator: true,
         actions: [
-          const MqttStatusIcon(),
+          if (kDebugMode)
+            IconButton(
+              key: const Key('appbar_ds_gallery_button'),
+              icon: const Icon(Icons.palette_outlined),
+              tooltip: 'Design System Gallery',
+              onPressed: () {
+                Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    settings: const RouteSettings(
+                      name: 'DesignSystemGalleryScreen',
+                    ),
+                    builder: (_) => const DesignSystemGalleryScreen(),
+                  ),
+                );
+              },
+            ),
           IconButton(
             key: const Key('appbar_settings_button'),
             icon: const Icon(Icons.settings),
@@ -142,16 +161,23 @@ class _MyHomePageState extends State<MyHomePage> {
         ],
       ),
       body: Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            const Text('DSM Conecta - Cliente Flutter'),
-            const SizedBox(height: 16),
-            Text(
-              '$_counter',
-              style: Theme.of(context).textTheme.headlineMedium,
-            ),
-          ],
+        child: Padding(
+          padding: AppSpacing.pagePadding,
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Text(
+                'DSM Conecta - Cliente Flutter',
+                style: theme.textTheme.titleMedium,
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: AppSpacing.md),
+              Text(
+                '$_counter',
+                style: theme.textTheme.headlineMedium,
+              ),
+            ],
+          ),
         ),
       ),
       floatingActionButton: FloatingActionButton(

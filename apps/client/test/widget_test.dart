@@ -1,6 +1,8 @@
+import 'package:client/core/design_system/design_system.dart';
 import 'package:client/core/privacy/privacy_storage.dart';
 import 'package:client/core/sensors/sensor_providers.dart';
 import 'package:client/core/telemetry/telemetry_gatekeeper.dart';
+import 'package:client/features/design_system_gallery/design_system_gallery_screen.dart';
 import 'package:client/features/privacy/consent_dialog.dart';
 import 'package:client/features/settings/settings_screen.dart';
 import 'package:client/features/status/mqtt_status_icon.dart';
@@ -80,5 +82,33 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byType(SettingsScreen), findsOneWidget);
+  });
+
+  testWidgets('applies CPS AppTheme and opens DesignSystemGalleryScreen in debug mode', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          sharedPreferencesProvider.overrideWithValue(prefs),
+          sensorSourcesProvider.overrideWithValue(const []),
+        ],
+        child: const MyApp(),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final app = tester.widget<MaterialApp>(find.byType(MaterialApp));
+    expect(app.theme?.colorScheme.primary, AppColors.lightPrimary);
+    expect(app.darkTheme?.colorScheme.primary, AppColors.darkPrimary);
+
+    await tester.tap(find.text('Aceitar Todos'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('appbar_ds_gallery_button')));
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pump(const Duration(milliseconds: 300));
+
+    expect(find.byType(DesignSystemGalleryScreen), findsOneWidget);
   });
 }
