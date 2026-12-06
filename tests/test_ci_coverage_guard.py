@@ -47,3 +47,22 @@ def test_ci_workflow_enforces_ingestor_coverage_above_70_percent():
     body = python_job.group(1)
     assert 'uv run pytest -m "not integration"' in body
     _assert_covers_ingestor_at_least_70(body)
+
+
+def test_ci_workflow_enforces_gateway_coverage_above_70_percent():
+    workflow = CI_WORKFLOW_PATH.read_text(encoding="utf-8")
+    python_job = re.search(
+        r"^\s{2}test-python:\n(.*?)(?=^\s{2}[a-z0-9_-]+:|\Z)",
+        workflow,
+        re.MULTILINE | re.DOTALL,
+    )
+    assert python_job is not None
+    body = python_job.group(1)
+    match = re.search(
+        r"uv run pytest.*--cov=apps/gateway/src.*--cov-fail-under=(\d+)",
+        body,
+    )
+    assert match is not None, (
+        f"Esperado gate de cobertura >= 70% para apps/gateway/src em: {body!r}"
+    )
+    assert int(match.group(1)) >= 70

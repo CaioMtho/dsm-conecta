@@ -42,14 +42,17 @@ jobs:
           username: ${{ secrets.OCI_VM_USER }}
           key: ${{ secrets.OCI_SSH_PRIVATE_KEY }}
           script: |
-            mkdir -p ~/dsm-conecta/deployments/docker
-            docker rm -f dsm_broker 2>/dev/null || true
-            if [ -d ~/dsm-conecta/deployments/docker/entrypoint-broker.sh ]; then
-              rm -rf ~/dsm-conecta/deployments/docker/entrypoint-broker.sh || sudo rm -rf ~/dsm-conecta/deployments/docker/entrypoint-broker.sh || true
-            fi
-            if [ -d ~/dsm-conecta/deployments/docker/mosquitto.acl ]; then
-              rm -rf ~/dsm-conecta/deployments/docker/mosquitto.acl || sudo rm -rf ~/dsm-conecta/deployments/docker/mosquitto.acl || true
-            fi
+            mkdir -p ~/dsm-conecta/deployments/docker/nginx
+            docker rm -f dsm_broker dsm_nginx 2>/dev/null || true
+            for path in \
+              ~/dsm-conecta/deployments/docker/entrypoint-broker.sh \
+              ~/dsm-conecta/deployments/docker/entrypoint-nginx.sh \
+              ~/dsm-conecta/deployments/docker/setup-tls-duckdns.sh \
+              ~/dsm-conecta/deployments/docker/mosquitto.acl; do
+              if [ -d "$path" ]; then
+                rm -rf "$path" || sudo rm -rf "$path" || true
+              fi
+            done
 
       - name: Copy Deploy Files to VM
         uses: appleboy/scp-action@v0.1.7
@@ -57,7 +60,7 @@ jobs:
           host: ${{ secrets.OCI_VM_HOST }}
           username: ${{ secrets.OCI_VM_USER }}
           key: ${{ secrets.OCI_SSH_PRIVATE_KEY }}
-          source: "deployments/docker-compose.yml,deployments/docker/entrypoint-broker.sh,deployments/docker/mosquitto.acl,deployments/docker/mosquitto.conf,deployments/docker/nginx.conf,deployments/docker/init-timescaledb.sql,deployments/docker/init-aggregates.sql,deployments/docker/init-relational.sql"
+          source: "deployments/docker-compose.yml,deployments/docker/entrypoint-broker.sh,deployments/docker/entrypoint-nginx.sh,deployments/docker/setup-tls-duckdns.sh,deployments/docker/nginx/*.template,deployments/docker/mosquitto.acl,deployments/docker/mosquitto.conf,deployments/docker/init-timescaledb.sql,deployments/docker/init-aggregates.sql,deployments/docker/init-relational.sql"
           target: "~/dsm-conecta"
           overwrite: true
 
@@ -70,7 +73,7 @@ jobs:
           script: |
             set -e
             echo "${{ secrets.OCI_GH_PAT }}" | docker login ghcr.io -u ${{ github.actor }} --password-stdin
-            chmod +x ~/dsm-conecta/deployments/docker/entrypoint-broker.sh || true
+            chmod +x ~/dsm-conecta/deployments/docker/entrypoint-broker.sh ~/dsm-conecta/deployments/docker/entrypoint-nginx.sh ~/dsm-conecta/deployments/docker/setup-tls-duckdns.sh || true
             cd ~/dsm-conecta/deployments
             export GITHUB_REPOSITORY=$(echo "${{ github.repository }}" | tr '[:upper:]' '[:lower:]')
             docker compose pull

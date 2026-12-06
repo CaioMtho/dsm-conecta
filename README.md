@@ -121,6 +121,50 @@ No Flutter Web, a conexão utiliza a rota WebSocket `/mqtt` na porta HTTP 80 por
 
 ---
 
+## 🔒 Operação em Produção (OCI) com HTTPS/TLS (DuckDNS + Let's Encrypt)
+
+Em desenvolvimento local, o Nginx sobe em modo HTTP (`TLS_ENABLED=false`) sem exigir certificado. Na VM da Oracle Cloud Infrastructure (OCI), o tráfego administrativo e WebSocket (`RNF12`) deve operar com TLS válido via DuckDNS + Let's Encrypt:
+
+### 1. Liberar Porta `443` na Security List da OCI
+
+1. Acesse o Console da OCI: **Networking > Virtual Cloud Networks > `<sua-vcn>` > Security Lists > Default Security List**.
+2. Em **Ingress Rules**, adicione uma regra liberando tráfego TCP na porta `443` (origem `0.0.0.0/0`, protocolo `TCP`, Destination Port Range `443`).
+3. Garanta também no firewall do SO da VM (ex.: `iptables` / `ufw`) que a porta `443/tcp` esteja aberta junto à porta `80/tcp`.
+
+### 2. Configurar Variáveis no `.env` da VM
+
+Em `~/dsm-conecta/deployments/.env`, configure inicialmente com `TLS_ENABLED=false` para permitir a validação ACME HTTP-01 na porta 80, e após a emissão do certificado ative o modo TLS:
+
+```env
+TLS_ENABLED=true
+DUCKDNS_DOMAIN=<subdominio>.duckdns.org
+REQUIRE_HTTPS_ADMIN=true
+```
+
+> **Importante:** Com `REQUIRE_HTTPS_ADMIN=true`, o gateway exige `ENVIRONMENT=production` (ou senha/JWT hardened) e aceita apenas requisições administrativas com `X-Forwarded-Proto: https`.
+
+### 3. Emitir Certificado e Agendar Renovação (`setup-tls-duckdns.sh`)
+
+Com os containers em execução na VM em modo HTTP (`TLS_ENABLED=false`), execute o script idempotente uma única vez:
+
+```bash
+cd ~/dsm-conecta/deployments
+export DUCKDNS_SUBDOMAIN="<subdominio>"
+export DUCKDNS_TOKEN="<seu-token-duckdns>"
+export CERTBOT_EMAIL="<seu-email@fatec.sp.gov.br>"
+sudo -E ./docker/setup-tls-duckdns.sh
+```
+
+O script atualiza o IP no DuckDNS, emite o certificado Let's Encrypt em `/etc/letsencrypt` via container efêmero `certbot/certbot` (sem daemon em RAM) e registra no `crontab` a atualização do DuckDNS a cada 15 minutos e a renovação diária às 03h com reload do `dsm_nginx`.
+
+Após a emissão, ajuste `TLS_ENABLED=true`, `DUCKDNS_DOMAIN=<subdominio>.duckdns.org` e `REQUIRE_HTTPS_ADMIN=true` no `.env` e reinicie a stack:
+
+```bash
+docker compose up -d
+```
+
+---
+
 ## 🧪 Testes e Qualidade de Código
 
 ### Executar Testes Unitários e de Integração
