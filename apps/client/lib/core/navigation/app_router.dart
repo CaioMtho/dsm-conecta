@@ -19,9 +19,9 @@ import '../../features/public_content/presentation/events_screen.dart';
 import '../../features/public_content/presentation/project_detail_screen.dart';
 import '../../features/public_content/presentation/projects_screen.dart';
 import '../../features/public_content/presentation/testimonials_screen.dart';
+import '../../features/public_metrics/public_metrics_screen.dart';
 import '../../features/settings/settings_screen.dart';
 import '../../features/visitor_interactions/presentation/quiz_screen.dart';
-import '../design_system/design_system.dart';
 import 'app_routes.dart';
 import 'app_shell.dart';
 import 'telemetry_route_observer.dart';
@@ -192,10 +192,7 @@ GoRouter createAppRouter({
           context,
           state,
           title: 'Métricas Públicas',
-          child: const _RouteSectionPlaceholder(
-            title: 'Painel Público de Métricas',
-            subtitle: 'Indicadores agregados e transparência de dados abertos.',
-          ),
+          child: const PublicMetricsScreen(),
         ),
       ),
       GoRoute(
@@ -255,32 +252,3 @@ final appRouterProvider = Provider<GoRouter>((ref) {
   ref.onDispose(router.dispose);
   return router;
 });
-
-class _RouteSectionPlaceholder extends StatelessWidget {
-  final String title;
-  final String subtitle;
-
-  const _RouteSectionPlaceholder({
-    required this.title,
-    required this.subtitle,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Center(
-      child: SingleChildScrollView(
-        padding: AppSpacing.pagePadding,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 640),
-          child: DsCard.institutional(
-            title: title,
-            subtitle: 'DSM Conecta',
-            leading: const Icon(Icons.school),
-            body: Text(subtitle, style: theme.textTheme.bodyMedium),
-          ),
-        ),
-      ),
-    );
-  }
-}

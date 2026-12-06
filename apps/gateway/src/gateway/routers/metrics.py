@@ -125,6 +125,88 @@ async def get_public_metrics(
     )
 
 
+async def _build_export_response(
+    *,
+    service: MetricsService,
+    export_format: Literal["csv", "json"],
+    granularity: Literal["hour", "day"],
+    from_dt: datetime | None,
+    to_dt: datetime | None,
+    public_only: bool,
+    filename_prefix: str,
+) -> Response:
+    if export_format == "csv":
+        csv_stream = await service.stream_export_csv(
+            granularity=granularity,
+            from_dt=from_dt,
+            to_dt=to_dt,
+            public_only=public_only,
+        )
+        return StreamingResponse(
+            csv_stream,
+            media_type="text/csv; charset=utf-8",
+            headers={
+                "Content-Disposition": (
+                    f'attachment; filename="{filename_prefix}-{granularity}.csv"'
+                )
+            },
+        )
+
+    json_payload = await service.export_json(
+        granularity=granularity,
+        from_dt=from_dt,
+        to_dt=to_dt,
+        public_only=public_only,
+    )
+    return Response(
+        content=json_payload.model_dump_json(by_alias=True),
+        media_type="application/json; charset=utf-8",
+        headers={
+            "Content-Disposition": (
+                f'attachment; filename="{filename_prefix}-{granularity}.json"'
+            )
+        },
+    )
+
+
+@public_router.get(
+    "/public/export",
+    response_model=ExportMetricsJsonResponse,
+    responses={
+        200: {
+            "description": "Arquivo CSV ou JSON de dados abertos anonimizados.",
+            "content": {
+                "text/csv": {"schema": {"type": "string"}},
+                "application/json": {},
+            },
+        },
+        422: {"model": ErrorResponse, "description": "Erro de validação."},
+    },
+    summary="Exportar dados abertos anonimizados em CSV ou JSON (RNF03, RN08, RNF16)",
+    description=(
+        "Exporta métricas agregadas públicas em formato CSV ou JSON para dados abertos "
+        "(RNF03, RNF16), aplicando obrigatoriamente a supressão de grupos com menos de "
+        "10 ocorrências (RN08) e sem expor identificadores individuais."
+    ),
+)
+async def export_public_metrics(
+    service: MetricsServiceDep,
+    export_format: Annotated[Literal["csv", "json"], Query(alias="format")],
+    granularity: Annotated[Literal["hour", "day"], Query()] = "day",
+    from_dt: Annotated[datetime | None, Query(alias="from")] = None,
+    to_dt: Annotated[datetime | None, Query(alias="to")] = None,
+) -> Response:
+    return await _build_export_response(
+        service=service,
+        export_format=export_format,
+        granularity=granularity,
+        from_dt=from_dt,
+        to_dt=to_dt,
+        public_only=True,
+        filename_prefix="dsm-conecta-dados-abertos",
+    )
+
+
 @admin_router.get(
     "/export",
     response_model=ExportMetricsJsonResponse,
@@ -154,35 +236,12 @@ async def export_metrics(
     to_dt: Annotated[datetime | None, Query(alias="to")] = None,
     public_only: Annotated[bool, Query()] = False,
 ) -> Response:
-    if export_format == "csv":
-        csv_stream = await service.stream_export_csv(
-            granularity=granularity,
-            from_dt=from_dt,
-            to_dt=to_dt,
-            public_only=public_only,
-        )
-        return StreamingResponse(
-            csv_stream,
-            media_type="text/csv; charset=utf-8",
-            headers={
-                "Content-Disposition": (
-                    f'attachment; filename="dsm-conecta-metrics-{granularity}.csv"'
-                )
-            },
-        )
-
-    json_payload = await service.export_json(
+    return await _build_export_response(
+        service=service,
+        export_format=export_format,
         granularity=granularity,
         from_dt=from_dt,
         to_dt=to_dt,
         public_only=public_only,
-    )
-    return Response(
-        content=json_payload.model_dump_json(by_alias=True),
-        media_type="application/json; charset=utf-8",
-        headers={
-            "Content-Disposition": (
-                f'attachment; filename="dsm-conecta-metrics-{granularity}.json"'
-            )
-        },
+        filename_prefix="dsm-conecta-metrics",
     )
