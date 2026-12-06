@@ -28,6 +28,10 @@
 	<true/>
 	<key>NSMotionUsageDescription</key>
 	<string>O DSM Conecta usa os sensores de movimento para enriquecer a telemetria do evento, somente com o seu consentimento.</string>
+	<key>NSCameraUsageDescription</key>
+	<string>O DSM Conecta usa a câmera apenas quando você solicita a leitura do QR Code de check-in em eventos.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>O DSM Conecta usa sua localização apenas quando você solicita o check-in por proximidade em eventos presenciais.</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>

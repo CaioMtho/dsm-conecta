@@ -15,26 +15,35 @@ import '../visitor_interactions/presentation/session_history_section.dart';
 
 enum _OfflineDeleteChoice { retry, localOnly, cancel }
 
-class SettingsScreen extends ConsumerWidget {
+class SettingsScreen extends ConsumerStatefulWidget {
   const SettingsScreen({super.key});
 
-  Future<void> _clearLocalAndBuffer(WidgetRef ref) async {
+  @override
+  ConsumerState<SettingsScreen> createState() => _SettingsScreenState();
+}
+
+class _SettingsScreenState extends ConsumerState<SettingsScreen> {
+  bool _isDeleting = false;
+
+  Future<void> _clearBufferSafely(TelemetryBufferService bufferService) async {
     try {
-      await ref.read(telemetryBufferServiceProvider).clear();
+      await bufferService.clear();
     } catch (_) {
       // Hive box may not be opened in lightweight environments.
     }
-    await ref.read(privacyNotifierProvider.notifier).clearAllData();
   }
 
-  Future<void> _handleCoordinatedDeletion(
-    BuildContext context,
-    WidgetRef ref,
-    String? sessionId,
-  ) async {
+  Future<void> _handleCoordinatedDeletion(String? sessionId) async {
+    if (_isDeleting) return;
+
+    final repo = ref.read(visitorInteractionsRepositoryProvider);
+    final bufferService = ref.read(telemetryBufferServiceProvider);
+    final privacyNotifier = ref.read(privacyNotifierProvider.notifier);
+
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
+        scrollable: true,
         title: const Text('Excluir Dados e Sessão (RF12)'),
         content: const Text(
           'Esta ação removerá permanentemente os dados vinculados à sua sessão no servidor (eventos de telemetria, quizzes e check-ins) e limpará todos os dados locais de privacidade e o buffer offline. Deseja continuar?',
@@ -55,109 +64,122 @@ class SettingsScreen extends ConsumerWidget {
       ),
     );
 
-    if (confirmed != true || !context.mounted) return;
+    if (confirmed != true || !mounted) return;
 
-    if (sessionId == null || sessionId.isEmpty) {
-      await _clearLocalAndBuffer(ref);
-      if (context.mounted) {
-        ScaffoldMessenger.of(context)
-          ..hideCurrentSnackBar()
-          ..showSnackBar(
-            const SnackBar(
-              content: Text('Dados locais e sessão excluídos.'),
-            ),
-          );
-      }
-      return;
-    }
+    setState(() => _isDeleting = true);
 
-    var shouldTryRemote = true;
-    while (shouldTryRemote && context.mounted) {
-      shouldTryRemote = false;
-      try {
-        await ref
-            .read(visitorInteractionsRepositoryProvider)
-            .deleteSession(sessionId);
-        await _clearLocalAndBuffer(ref);
-        if (context.mounted) {
+    try {
+      if (sessionId == null || sessionId.isEmpty) {
+        await _clearBufferSafely(bufferService);
+        await privacyNotifier.clearAllData();
+        if (mounted) {
           ScaffoldMessenger.of(context)
             ..hideCurrentSnackBar()
             ..showSnackBar(
               const SnackBar(
-                content: Text(
-                  'Dados remotos e locais da sessão excluídos com sucesso.',
-                ),
+                content: Text('Dados locais e sessão excluídos.'),
               ),
             );
         }
-      } on NetworkOfflineException {
-        if (!context.mounted) return;
-        final choice = await showDialog<_OfflineDeleteChoice>(
-          context: context,
-          builder: (dialogContext) => AlertDialog(
-            title: const Text('Dispositivo sem conexão'),
-            content: const Text(
-              'Não foi possível excluir os dados no servidor porque você está sem conexão com a internet. Você pode tentar novamente quando estiver online ou limpar apenas os dados locais agora.',
-            ),
-            actions: [
-              DsButton(
-                label: 'Cancelar',
-                variant: DsButtonVariant.text,
-                onPressed: () =>
-                    Navigator.of(dialogContext).pop(_OfflineDeleteChoice.cancel),
-              ),
-              DsButton(
-                key: const Key('btn_delete_local_only'),
-                label: 'Limpar apenas dados locais',
-                variant: DsButtonVariant.outlined,
-                isDestructive: true,
-                onPressed: () => Navigator.of(dialogContext)
-                    .pop(_OfflineDeleteChoice.localOnly),
-              ),
-              DsButton(
-                label: 'Tentar novamente',
-                onPressed: () =>
-                    Navigator.of(dialogContext).pop(_OfflineDeleteChoice.retry),
-              ),
-            ],
-          ),
-        );
+        return;
+      }
 
-        if (choice == _OfflineDeleteChoice.retry) {
-          shouldTryRemote = true;
-        } else if (choice == _OfflineDeleteChoice.localOnly) {
-          await _clearLocalAndBuffer(ref);
-          if (context.mounted) {
+      // Clear queued events first so TelemetrySyncWorker cannot re-upload old events after DELETE.
+      await _clearBufferSafely(bufferService);
+
+      var shouldTryRemote = true;
+      while (shouldTryRemote) {
+        shouldTryRemote = false;
+        try {
+          await repo.deleteSession(sessionId);
+          await _clearBufferSafely(bufferService);
+          await privacyNotifier.clearAllData();
+          if (mounted) {
             ScaffoldMessenger.of(context)
               ..hideCurrentSnackBar()
               ..showSnackBar(
                 const SnackBar(
                   content: Text(
-                    'Dados locais excluídos. Conecte-se para concluir a exclusão remota se necessário.',
+                    'Dados remotos e locais da sessão excluídos com sucesso.',
                   ),
                 ),
               );
           }
-        }
-      } catch (error) {
-        if (!context.mounted) return;
-        ScaffoldMessenger.of(context)
-          ..hideCurrentSnackBar()
-          ..showSnackBar(
-            SnackBar(
-              content: Text(
-                error is ApiException
-                    ? error.message
-                    : 'Não foi possível excluir os dados no servidor agora. Tente novamente.',
+        } on NetworkOfflineException {
+          if (!mounted) return;
+          final choice = await showDialog<_OfflineDeleteChoice>(
+            context: context,
+            builder: (dialogContext) => AlertDialog(
+              scrollable: true,
+              title: const Text('Dispositivo sem conexão'),
+              content: const Text(
+                'Não foi possível excluir os dados no servidor porque você está sem conexão com a internet. Você pode tentar novamente quando estiver online ou limpar apenas os dados locais agora.',
               ),
+              actions: [
+                DsButton(
+                  label: 'Cancelar',
+                  variant: DsButtonVariant.text,
+                  onPressed: () => Navigator.of(dialogContext)
+                      .pop(_OfflineDeleteChoice.cancel),
+                ),
+                DsButton(
+                  key: const Key('btn_delete_local_only'),
+                  label: 'Limpar apenas dados locais',
+                  variant: DsButtonVariant.outlined,
+                  isDestructive: true,
+                  onPressed: () => Navigator.of(dialogContext)
+                      .pop(_OfflineDeleteChoice.localOnly),
+                ),
+                DsButton(
+                  label: 'Tentar novamente',
+                  onPressed: () => Navigator.of(dialogContext)
+                      .pop(_OfflineDeleteChoice.retry),
+                ),
+              ],
             ),
           );
+
+          if (choice == _OfflineDeleteChoice.retry) {
+            shouldTryRemote = true;
+          } else if (choice == _OfflineDeleteChoice.localOnly) {
+            await _clearBufferSafely(bufferService);
+            await privacyNotifier.clearAllData();
+            if (mounted) {
+              ScaffoldMessenger.of(context)
+                ..hideCurrentSnackBar()
+                ..showSnackBar(
+                  const SnackBar(
+                    content: Text(
+                      'Dados locais excluídos. Conecte-se para concluir a exclusão remota se necessário.',
+                    ),
+                  ),
+                );
+            }
+          }
+        } catch (error) {
+          if (!mounted) return;
+          ScaffoldMessenger.of(context)
+            ..hideCurrentSnackBar()
+            ..showSnackBar(
+              SnackBar(
+                content: Text(
+                  error is ApiException
+                      ? error.message
+                      : 'Não foi possível excluir os dados no servidor agora. Tente novamente.',
+                ),
+              ),
+            );
+        }
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _isDeleting = false);
       }
     }
   }
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
     final customColors = context.customColors;
@@ -426,14 +448,15 @@ class SettingsScreen extends ConsumerWidget {
             const Divider(),
             ListTile(
               key: const Key('btn_delete_all_data'),
+              enabled: !_isDeleting,
               leading: Icon(Icons.delete_forever, color: colorScheme.error),
               title: const Text('Excluir Dados e Sessão (RF12)'),
               subtitle: const Text(
                 'Remove dados da sessão no servidor, preferências de privacidade e buffer offline.',
               ),
-              onTap: () => unawaited(
-                _handleCoordinatedDeletion(context, ref, sessionId),
-              ),
+              onTap: _isDeleting
+                  ? null
+                  : () => unawaited(_handleCoordinatedDeletion(sessionId)),
             ),
           ],
         ),

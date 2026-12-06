@@ -52,9 +52,11 @@ class EventCheckinSheet extends ConsumerStatefulWidget {
 class _EventCheckinSheetState extends ConsumerState<EventCheckinSheet> {
   static const Uuid _uuid = Uuid();
 
+  late final String _ephemeralSessionId = _uuid.v4();
   final _qrController = TextEditingController();
   _CheckinMode _mode = _CheckinMode.qrCode;
   bool _isSubmitting = false;
+  bool _isScanning = false;
   EventCheckinResult? _result;
   String? _errorMessage;
   bool _showQrFallbackAction = false;
@@ -66,14 +68,16 @@ class _EventCheckinSheetState extends ConsumerState<EventCheckinSheet> {
   }
 
   String _resolveSessionId() {
-    final active = ref.read(telemetryGatekeeperProvider).currentSessionId?.trim();
+    final active =
+        ref.read(telemetryGatekeeperProvider).currentSessionId?.trim();
     if (active != null && active.isNotEmpty) {
       return active;
     }
-    return _uuid.v4();
+    return _ephemeralSessionId;
   }
 
   Future<void> _emitTelemetry(EventCheckinResult result) async {
+    if (!mounted) return;
     TelemetryDispatcher? dispatcher;
     try {
       dispatcher = ref.read(telemetryDispatcherProvider);
@@ -91,12 +95,21 @@ class _EventCheckinSheetState extends ConsumerState<EventCheckinSheet> {
 
   Future<void> _openCameraScanner() async {
     final opener = ref.read(qrCameraScannerOpenerProvider);
-    if (opener == null || _isSubmitting) return;
-    final rawScanned = await opener(context);
+    if (opener == null || _isSubmitting || _isScanning) return;
+    setState(() => _isScanning = true);
+    String? rawScanned;
+    try {
+      rawScanned = await opener(context);
+    } finally {
+      if (mounted) {
+        setState(() => _isScanning = false);
+      }
+    }
     if (!mounted || rawScanned == null) return;
     final token = extractQrToken(rawScanned);
     if (token == null) {
       setState(() {
+        _result = null;
         _errorMessage = 'Não foi possível extrair um código válido do QR lido.';
       });
       return;
@@ -109,7 +122,8 @@ class _EventCheckinSheetState extends ConsumerState<EventCheckinSheet> {
     final token = extractQrToken(_qrController.text);
     if (token == null) {
       setState(() {
-        _errorMessage = 'Informe o código QR do evento antes de confirmar.';
+        _result = null;
+        _errorMessage = 'Informe um código QR válido do evento antes de confirmar.';
       });
       return;
     }
@@ -120,6 +134,7 @@ class _EventCheckinSheetState extends ConsumerState<EventCheckinSheet> {
     if (_isSubmitting) return;
     setState(() {
       _isSubmitting = true;
+      _result = null;
       _errorMessage = null;
       _showQrFallbackAction = false;
     });
@@ -148,9 +163,10 @@ class _EventCheckinSheetState extends ConsumerState<EventCheckinSheet> {
   }
 
   Future<void> _submitGeolocation() async {
-    if (_isSubmitting) return;
+    if (_isSubmitting || !widget.hasEventCoordinates) return;
     setState(() {
       _isSubmitting = true;
+      _result = null;
       _errorMessage = null;
       _showQrFallbackAction = false;
     });
@@ -188,6 +204,14 @@ class _EventCheckinSheetState extends ConsumerState<EventCheckinSheet> {
         _showQrFallbackAction = true;
       });
     }
+  }
+
+  void _switchToQrMode() {
+    setState(() {
+      _mode = _CheckinMode.qrCode;
+      _errorMessage = null;
+      _showQrFallbackAction = false;
+    });
   }
 
   @override
@@ -245,21 +269,19 @@ class _EventCheckinSheetState extends ConsumerState<EventCheckinSheet> {
                 label: 'QR Code',
                 icon: Icons.qr_code_2,
                 selected: _mode == _CheckinMode.qrCode,
-                onSelected: (_) => setState(() {
-                  _mode = _CheckinMode.qrCode;
-                  _errorMessage = null;
-                  _showQrFallbackAction = false;
-                }),
+                onSelected: _isSubmitting ? null : (_) => _switchToQrMode(),
               ),
               DsChip(
                 label: 'Geolocalização',
                 icon: Icons.my_location_outlined,
                 selected: _mode == _CheckinMode.geolocation,
-                onSelected: (_) => setState(() {
-                  _mode = _CheckinMode.geolocation;
-                  _errorMessage = null;
-                  _showQrFallbackAction = false;
-                }),
+                onSelected: _isSubmitting
+                    ? null
+                    : (_) => setState(() {
+                          _mode = _CheckinMode.geolocation;
+                          _errorMessage = null;
+                          _showQrFallbackAction = false;
+                        }),
               ),
             ],
           ),
@@ -358,11 +380,7 @@ class _EventCheckinSheetState extends ConsumerState<EventCheckinSheet> {
                           icon: Icons.qr_code_2,
                           variant: DsButtonVariant.secondary,
                           size: DsButtonSize.small,
-                          onPressed: () => setState(() {
-                            _mode = _CheckinMode.qrCode;
-                            _errorMessage = null;
-                            _showQrFallbackAction = false;
-                          }),
+                          onPressed: _switchToQrMode,
                         ),
                       ],
                     ],
@@ -378,7 +396,7 @@ class _EventCheckinSheetState extends ConsumerState<EventCheckinSheet> {
                 label: 'Ler QR Code com Câmera',
                 icon: Icons.qr_code_scanner,
                 isExpanded: true,
-                isLoading: _isSubmitting,
+                isLoading: _isSubmitting || _isScanning,
                 onPressed: () => unawaited(_openCameraScanner()),
               ),
               const SizedBox(height: AppSpacing.md),
@@ -415,11 +433,21 @@ class _EventCheckinSheetState extends ConsumerState<EventCheckinSheet> {
               isLoading: _isSubmitting,
               onPressed: () => unawaited(_submitManualQr()),
             ),
+          ] else if (!widget.hasEventCoordinates) ...[
+            Text(
+              'Este evento não possui coordenadas geográficas cadastradas. Utilize o check-in por QR Code para registrar sua presença.',
+              style: theme.textTheme.bodyMedium,
+            ),
+            const SizedBox(height: AppSpacing.md),
+            DsButton(
+              label: 'Usar QR Code',
+              icon: Icons.qr_code_2,
+              isExpanded: true,
+              onPressed: _switchToQrMode,
+            ),
           ] else ...[
             Text(
-              widget.hasEventCoordinates
-                  ? 'Solicitaremos permissão de localização apenas neste momento para validar se você está a até 150 metros do local do evento (RN04).'
-                  : 'Este evento não tem coordenadas cadastradas; recomendamos utilizar o check-in por QR Code.',
+              'Solicitaremos permissão de localização apenas neste momento para validar se você está a até 150 metros do local do evento (RN04).',
               style: theme.textTheme.bodyMedium,
             ),
             const SizedBox(height: AppSpacing.md),
@@ -445,18 +473,13 @@ class _CameraQrScannerDialog extends StatefulWidget {
 }
 
 class _CameraQrScannerDialogState extends State<_CameraQrScannerDialog> {
-  final MobileScannerController _controller = MobileScannerController();
   bool _captured = false;
-
-  @override
-  void dispose() {
-    unawaited(_controller.dispose());
-    super.dispose();
-  }
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+
     return Dialog(
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 420, maxHeight: 480),
@@ -485,9 +508,38 @@ class _CameraQrScannerDialogState extends State<_CameraQrScannerDialog> {
               child: ClipRRect(
                 borderRadius: AppRadius.borderMd,
                 child: MobileScanner(
-                  controller: _controller,
+                  errorBuilder: (context, error) {
+                    return ColoredBox(
+                      color: colorScheme.surfaceContainerHighest,
+                      child: Padding(
+                        padding: AppSpacing.pagePadding,
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Icon(
+                              Icons.videocam_off_outlined,
+                              size: 40,
+                              color: colorScheme.error,
+                            ),
+                            const SizedBox(height: AppSpacing.sm),
+                            Text(
+                              'Não foi possível abrir a câmera. Verifique a permissão ou informe o código manualmente.',
+                              textAlign: TextAlign.center,
+                              style: theme.textTheme.bodyMedium,
+                            ),
+                            const SizedBox(height: AppSpacing.md),
+                            DsButton(
+                              label: 'Informar código manualmente',
+                              variant: DsButtonVariant.outlined,
+                              onPressed: () => Navigator.of(context).pop(),
+                            ),
+                          ],
+                        ),
+                      ),
+                    );
+                  },
                   onDetect: (capture) {
-                    if (_captured) return;
+                    if (_captured || !mounted) return;
                     for (final barcode in capture.barcodes) {
                       final raw = barcode.rawValue;
                       if (raw != null && raw.trim().isNotEmpty) {

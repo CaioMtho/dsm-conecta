@@ -16,6 +16,7 @@ String? extractQrToken(String rawInput) {
             return value.trim();
           }
         }
+        return null;
       }
     } catch (_) {
       // Fall through to treat as raw text if malformed JSON.
@@ -29,6 +30,9 @@ String? extractQrToken(String rawInput) {
       if (value != null && value.isNotEmpty) {
         return value;
       }
+    }
+    if (uri.scheme == 'http' || uri.scheme == 'https') {
+      return null;
     }
   }
 

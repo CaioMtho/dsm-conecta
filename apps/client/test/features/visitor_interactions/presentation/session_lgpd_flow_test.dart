@@ -216,5 +216,81 @@ void main() {
       expect(bufferStorage.cleared, isTrue);
       expect(container.read(sessionNotifierProvider), isNull);
     });
+
+    testWidgets('supports retry recovery after offline deletion error and renders dialog cleanly at 320px TextScaler 2.0', (tester) async {
+      tester.view.physicalSize = const Size(320, 800);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      var attempts = 0;
+      final repo = _RetrySessionRepository(() async {
+        attempts++;
+        if (attempts == 1) {
+          throw const NetworkOfflineException();
+        }
+      });
+      final bufferStorage = _InMemoryBufferStorage();
+      final bufferService = TelemetryBufferService(storage: bufferStorage);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            sharedPreferencesProvider.overrideWithValue(prefs),
+            visitorInteractionsRepositoryProvider.overrideWithValue(repo),
+            telemetryBufferServiceProvider.overrideWithValue(bufferService),
+          ],
+          child: MaterialApp(
+            theme: AppTheme.dark(),
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(context).copyWith(
+                textScaler: const TextScaler.linear(2.0),
+              ),
+              child: child!,
+            ),
+            home: const SettingsScreen(),
+          ),
+        ),
+      );
+
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(MaterialApp)),
+      );
+      await container.read(privacyNotifierProvider.notifier).acceptAll();
+      await tester.pumpAndSettle();
+
+      final deleteBtn = find.byKey(const Key('btn_delete_all_data'));
+      await tester.ensureVisible(deleteBtn);
+      await tester.tap(deleteBtn);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('btn_confirm_delete_all_data')));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Dispositivo sem conexão'), findsOneWidget);
+      await tester.tap(find.text('Tentar novamente'));
+      await tester.pumpAndSettle();
+
+      expect(attempts, 2);
+      expect(bufferStorage.cleared, isTrue);
+      expect(container.read(sessionNotifierProvider), isNull);
+      expect(tester.takeException(), isNull);
+    });
   });
+}
+
+class _RetrySessionRepository extends _FakeSessionRepository {
+  final Future<void> Function() onDelete;
+
+  _RetrySessionRepository(this.onDelete);
+
+  @override
+  Future<SessionDeletionSummary> deleteSession(String sessionId) async {
+    await onDelete();
+    return SessionDeletionSummary(
+      sessionId: sessionId,
+      telemetryEvents: 0,
+      eventCheckins: 0,
+      quizSubmissions: 0,
+      unlinkedContactMessages: 0,
+    );
+  }
 }

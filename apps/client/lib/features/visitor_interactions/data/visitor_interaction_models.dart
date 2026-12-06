@@ -154,7 +154,7 @@ class QuizSubmissionResult {
       disclaimer: _asString(
         json['disclaimer'],
         fallback:
-            'Este resultado tem caráter meramente orientativo e não produz qualquer efeito sobre o processo seletivo.',
+            'Este resultado tem caráter exclusivamente orientativo e não produz qualquer efeito sobre o processo seletivo do curso.',
       ),
       submittedAt: _asDateTime(json['submitted_at']),
     );
@@ -377,7 +377,7 @@ String mapCheckinErrorMessage(Object error) {
         maxDistance = _asNullableDouble(details['max_distance_meters']) ?? 150.0;
       }
       if (distance != null) {
-        return 'Você está fora do raio permitido de ${maxDistance.round()} metros do evento (distância estimada: ${distance.round()} m). Aproxime-se do local ou utilize o QR Code.';
+        return 'Você está fora do raio permitido de ${maxDistance.round()} metros do evento (distância estimada: ${distance.ceil()} m). Aproxime-se do local ou utilize o QR Code.';
       }
       return 'Você está fora do raio permitido de ${maxDistance.round()} metros do evento. Aproxime-se do local ou utilize o QR Code.';
     }

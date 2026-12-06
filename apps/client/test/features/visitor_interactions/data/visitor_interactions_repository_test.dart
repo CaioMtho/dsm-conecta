@@ -87,6 +87,9 @@ void main() {
         extractQrToken('dsmconecta://checkin?token=DSM-DEEP-7'),
         'DSM-DEEP-7',
       );
+      expect(extractQrToken('{"foo": "bar"}'), isNull);
+      expect(extractQrToken('{"qr_token": "   "}'), isNull);
+      expect(extractQrToken('https://dsm.fatec.sp.gov.br/eventos/123'), isNull);
       expect(extractQrToken('   '), isNull);
     });
   });
@@ -123,10 +126,10 @@ void main() {
             statusCode: 422,
             code: 'outside_geofence',
             message: 'Fora do raio.',
-            details: {'distance_meters': 245.5, 'max_distance_meters': 150.0},
+            details: {'distance_meters': 150.1, 'max_distance_meters': 150.0},
           ),
         ),
-        allOf(contains('150'), contains('246')),
+        allOf(contains('150'), contains('151')),
       );
       expect(
         mapCheckinErrorMessage(const NetworkOfflineException()),

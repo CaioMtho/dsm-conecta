@@ -20,7 +20,9 @@ class VisitorInteractionsRepository {
       fetcher: () => apiClient.get('/api/v1/quiz/questions'),
       parser: (raw) {
         if (raw is! List<dynamic>) {
-          return const [];
+          throw FormatException(
+            'Expected JSON list for quiz questions, got ${raw.runtimeType}.',
+          );
         }
         final questions = raw.map(QuizQuestion.fromJson).toList()
           ..sort((a, b) => a.displayOrder.compareTo(b.displayOrder));

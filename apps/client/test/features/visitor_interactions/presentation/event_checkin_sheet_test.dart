@@ -221,5 +221,63 @@ void main() {
       expect(find.textContaining('Presença registrada'), findsOneWidget);
       expect(find.textContaining('42 m'), findsOneWidget);
     });
+
+    testWidgets('skips GPS collection when event has no coordinates and renders cleanly at 320px TextScaler 2.0', (tester) async {
+      tester.view.physicalSize = const Size(320, 800);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      final repo = _FakeCheckinRepository();
+      final geoService = _FakeGeolocationService(
+        () async => const GeoCoordinates(latitude: -23.66, longitude: -46.72),
+      );
+      const gatekeeper = TelemetryGatekeeper(
+        consent: ConsentState(
+          status: ConsentStatus.rejected,
+          telemetryAccepted: false,
+          sensorsAccepted: false,
+        ),
+        sessionId: null,
+      );
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            visitorInteractionsRepositoryProvider.overrideWithValue(repo),
+            geolocationServiceProvider.overrideWithValue(geoService),
+            telemetryGatekeeperProvider.overrideWithValue(gatekeeper),
+            qrCameraScannerOpenerProvider.overrideWithValue(null),
+          ],
+          child: MaterialApp(
+            theme: AppTheme.dark(),
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(context).copyWith(
+                textScaler: const TextScaler.linear(2.0),
+              ),
+              child: child!,
+            ),
+            home: const Scaffold(
+              body: EventCheckinSheet(
+                eventId: 'ev-no-geo',
+                eventTitle: 'Palestra Online DSM',
+                hasEventCoordinates: false,
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.widgetWithText(FilterChip, 'Geolocalização'));
+      await tester.pumpAndSettle();
+
+      await tester.ensureVisible(find.text('Usar QR Code'));
+      await tester.tap(find.text('Usar QR Code'));
+      await tester.pumpAndSettle();
+
+      expect(geoService.callCount, 0);
+      expect(find.byKey(const Key('checkin_qr_input')), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
   });
 }

@@ -219,5 +219,53 @@ void main() {
       expect(find.textContaining('Sem conexão'), findsOneWidget);
       expect(find.text('Pergunta 2 de 2'), findsOneWidget);
     });
+
+    testWidgets('offers Atualizar perguntas button on stale 422 submission and supports Anterior navigation', (tester) async {
+      final repo = _FakeQuizRepository()
+        ..submitError = const ValidationException(
+          statusCode: 422,
+          code: 'incomplete_quiz_answers',
+          message: 'Perguntas atualizadas no servidor.',
+        );
+      const gatekeeper = TelemetryGatekeeper(
+        consent: ConsentState(
+          status: ConsentStatus.rejected,
+          telemetryAccepted: false,
+          sensorsAccepted: false,
+        ),
+        sessionId: null,
+      );
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            visitorInteractionsRepositoryProvider.overrideWithValue(repo),
+            telemetryGatekeeperProvider.overrideWithValue(gatekeeper),
+          ],
+          child: MaterialApp(
+            theme: AppTheme.light(),
+            home: const Scaffold(body: QuizScreen()),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Interfaces interativas'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Próxima'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Anterior'));
+      await tester.pumpAndSettle();
+      expect(find.text('Pergunta 1 de 2'), findsOneWidget);
+
+      await tester.tap(find.text('Próxima'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Conectar sensores IoT'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Ver Resultado'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Atualizar perguntas'), findsOneWidget);
+    });
   });
 }

@@ -28,14 +28,25 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
     'infra_iot',
     'fullstack',
   ];
+  static const Set<String> _staleQuizCodes = {
+    'incomplete_quiz_answers',
+    'invalid_quiz_option',
+    'quiz_not_available',
+  };
 
+  late final String _ephemeralSessionId = _uuid.v4();
   int _currentIndex = 0;
   final Map<String, String> _selectedOptions = {};
   bool _isSubmitting = false;
   String? _submitError;
+  bool _isStaleQuizError = false;
   QuizSubmissionResult? _result;
 
   Future<void> _refresh() async {
+    setState(() {
+      _submitError = null;
+      _isStaleQuizError = false;
+    });
     ref.invalidate(quizQuestionsProvider);
     try {
       await ref.read(quizQuestionsProvider.future);
@@ -47,6 +58,7 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
       _currentIndex = 0;
       _selectedOptions.clear();
       _submitError = null;
+      _isStaleQuizError = false;
       _result = null;
     });
   }
@@ -56,13 +68,14 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
     setState(() {
       _isSubmitting = true;
       _submitError = null;
+      _isStaleQuizError = false;
     });
 
     final gatekeeper = ref.read(telemetryGatekeeperProvider);
     final activeSession = gatekeeper.currentSessionId?.trim();
     final sessionId = (activeSession != null && activeSession.isNotEmpty)
         ? activeSession
-        : _uuid.v4();
+        : _ephemeralSessionId;
 
     final answers = [
       for (final q in questions)
@@ -70,18 +83,14 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
           QuizAnswer(questionId: q.id, optionId: _selectedOptions[q.id]!),
     ];
 
-    TelemetryDispatcher? dispatcher;
-    try {
-      dispatcher = ref.read(telemetryDispatcherProvider);
-    } catch (_) {}
-
     try {
       final result = await ref
           .read(visitorInteractionsRepositoryProvider)
           .submitQuiz(sessionId: sessionId, answers: answers);
 
-      if (dispatcher != null) {
+      if (mounted) {
         try {
+          final dispatcher = ref.read(telemetryDispatcherProvider);
           await dispatcher.dispatchQuizResponse(
             submissionId: result.submissionId,
             dominantProfile: result.dominantProfile,
@@ -101,6 +110,13 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
         _isSubmitting = false;
         _submitError =
             'Sem conexão com a internet para calcular seu resultado agora. Suas respostas foram mantidas para tentar novamente.';
+      });
+    } on ValidationException catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _isSubmitting = false;
+        _submitError = error.message;
+        _isStaleQuizError = _staleQuizCodes.contains(error.code);
       });
     } catch (error) {
       if (!mounted) return;
@@ -201,10 +217,12 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Text(
-                    'Pergunta ${safeIndex + 1} de ${questions.length}',
-                    style: theme.textTheme.labelLarge?.copyWith(
-                      color: colorScheme.primary,
+                  Flexible(
+                    child: Text(
+                      'Pergunta ${safeIndex + 1} de ${questions.length}',
+                      style: theme.textTheme.labelLarge?.copyWith(
+                        color: colorScheme.primary,
+                      ),
                     ),
                   ),
                   Text(
@@ -237,22 +255,40 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
                     ),
                     child: Padding(
                       padding: AppSpacing.cardPadding,
-                      child: Row(
+                      child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Icon(
-                            Icons.error_outline,
-                            color: colorScheme.onErrorContainer,
-                          ),
-                          const SizedBox(width: AppSpacing.sm),
-                          Expanded(
-                            child: Text(
-                              _submitError!,
-                              style: theme.textTheme.bodyMedium?.copyWith(
+                          Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Icon(
+                                Icons.error_outline,
                                 color: colorScheme.onErrorContainer,
                               ),
-                            ),
+                              const SizedBox(width: AppSpacing.sm),
+                              Expanded(
+                                child: Text(
+                                  _submitError!,
+                                  style: theme.textTheme.bodyMedium?.copyWith(
+                                    color: colorScheme.onErrorContainer,
+                                  ),
+                                ),
+                              ),
+                            ],
                           ),
+                          if (_isStaleQuizError) ...[
+                            const SizedBox(height: AppSpacing.sm),
+                            DsButton(
+                              label: 'Atualizar perguntas',
+                              icon: Icons.refresh,
+                              variant: DsButtonVariant.secondary,
+                              size: DsButtonSize.small,
+                              onPressed: () {
+                                _resetQuiz();
+                                unawaited(_refresh());
+                              },
+                            ),
+                          ],
                         ],
                       ),
                     ),
@@ -279,6 +315,7 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
                             : () => setState(() {
                                   _selectedOptions[question.id] = option.id;
                                   _submitError = null;
+                                  _isStaleQuizError = false;
                                 }),
                       ),
                       const SizedBox(height: AppSpacing.sm),
@@ -422,25 +459,6 @@ class _QuizResultView extends StatelessWidget {
           ),
         ),
         const SizedBox(height: AppSpacing.md),
-        DsCard.institutional(
-          title: 'Distribuição de Afinidade',
-          leading: const Icon(Icons.bar_chart_outlined),
-          body: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              for (final key in dimensionOrder) ...[
-                _ScoreBarRow(
-                  label: quizProfileDisplayLabel(key),
-                  percentage: result.percentages[key] ?? 0.0,
-                  score: result.scores[key] ?? 0,
-                  isDominant: key == result.dominantProfile,
-                ),
-                const SizedBox(height: AppSpacing.md),
-              ],
-            ],
-          ),
-        ),
-        const SizedBox(height: AppSpacing.md),
         Semantics(
           liveRegion: true,
           child: DecoratedBox(
@@ -483,6 +501,25 @@ class _QuizResultView extends StatelessWidget {
                 ],
               ),
             ),
+          ),
+        ),
+        const SizedBox(height: AppSpacing.md),
+        DsCard.institutional(
+          title: 'Distribuição de Afinidade',
+          leading: const Icon(Icons.bar_chart_outlined),
+          body: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (final key in dimensionOrder) ...[
+                _ScoreBarRow(
+                  label: quizProfileDisplayLabel(key),
+                  percentage: result.percentages[key] ?? 0.0,
+                  score: result.scores[key] ?? 0,
+                  isDominant: key == result.dominantProfile,
+                ),
+                const SizedBox(height: AppSpacing.md),
+              ],
+            ],
           ),
         ),
         const SizedBox(height: AppSpacing.lg),
