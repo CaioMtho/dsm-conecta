@@ -17,6 +17,7 @@ import '../../features/public_content/presentation/project_detail_screen.dart';
 import '../../features/public_content/presentation/projects_screen.dart';
 import '../../features/public_content/presentation/testimonials_screen.dart';
 import '../../features/settings/settings_screen.dart';
+import '../../features/visitor_interactions/presentation/quiz_screen.dart';
 import '../design_system/design_system.dart';
 import 'app_routes.dart';
 import 'app_shell.dart';
@@ -178,10 +179,7 @@ GoRouter createAppRouter({
           context,
           state,
           title: 'Quiz Vocacional',
-          child: const _RouteSectionPlaceholder(
-            title: 'Quiz Vocacional DSM',
-            subtitle: 'Descubra seu perfil em desenvolvimento multiplataforma.',
-          ),
+          child: const QuizScreen(),
         ),
       ),
       GoRoute(

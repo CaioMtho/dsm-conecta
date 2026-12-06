@@ -4,10 +4,39 @@ import 'package:client/core/privacy/privacy_notifier.dart';
 import 'package:client/core/privacy/privacy_storage.dart';
 import 'package:client/core/session/session_notifier.dart';
 import 'package:client/features/settings/settings_screen.dart';
+import 'package:client/features/visitor_interactions/data/visitor_interaction_models.dart';
+import 'package:client/features/visitor_interactions/data/visitor_interactions_repository.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+class _StubVisitorInteractionsRepository extends Fake
+    implements VisitorInteractionsRepository {
+  @override
+  Future<SessionHistory> getSessionHistory(
+    String sessionId, {
+    int limit = 50,
+  }) async {
+    return SessionHistory(
+      sessionId: sessionId,
+      telemetryEvents: const [],
+      eventCheckins: const [],
+      quizSubmissions: const [],
+    );
+  }
+
+  @override
+  Future<SessionDeletionSummary> deleteSession(String sessionId) async {
+    return SessionDeletionSummary(
+      sessionId: sessionId,
+      telemetryEvents: 0,
+      eventCheckins: 0,
+      quizSubmissions: 0,
+      unlinkedContactMessages: 0,
+    );
+  }
+}
 
 void main() {
   late SharedPreferences prefs;
@@ -19,8 +48,16 @@ void main() {
 
   Widget buildSettingsScreen() {
     return ProviderScope(
-      overrides: [sharedPreferencesProvider.overrideWithValue(prefs)],
-      child: const MaterialApp(home: SettingsScreen()),
+      overrides: [
+        sharedPreferencesProvider.overrideWithValue(prefs),
+        visitorInteractionsRepositoryProvider.overrideWithValue(
+          _StubVisitorInteractionsRepository(),
+        ),
+      ],
+      child: MaterialApp(
+        theme: AppTheme.light(),
+        home: const SettingsScreen(),
+      ),
     );
   }
 
@@ -95,6 +132,8 @@ void main() {
       await tester.ensureVisible(deleteFinder);
       await tester.pumpAndSettle();
       await tester.tap(deleteFinder);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('btn_confirm_delete_all_data')));
       await tester.pumpAndSettle();
 
       expect(
@@ -196,6 +235,8 @@ void main() {
       await tester.ensureVisible(deleteFinder);
       await tester.pumpAndSettle();
       await tester.tap(deleteFinder);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('btn_confirm_delete_all_data')));
       await tester.pumpAndSettle();
 
       expect(

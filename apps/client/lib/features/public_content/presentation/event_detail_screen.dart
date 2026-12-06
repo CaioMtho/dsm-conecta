@@ -7,6 +7,7 @@ import 'package:go_router/go_router.dart';
 import '../../../core/cache/offline_mode_banner.dart';
 import '../../../core/design_system/design_system.dart';
 import '../../../core/navigation/app_routes.dart';
+import '../../visitor_interactions/presentation/event_checkin_sheet.dart';
 import 'events_screen.dart';
 import 'public_content_providers.dart';
 import 'widgets/public_content_states.dart';
@@ -26,16 +27,24 @@ class EventDetailScreen extends ConsumerWidget {
     } catch (_) {}
   }
 
-  void _openCheckInNotice(BuildContext context, String eventTitle) {
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          content: Text(
-            'Check-in presencial por QR Code e GPS para "$eventTitle" será habilitado no fluxo de participação em eventos.',
-          ),
+  void _openCheckInSheet(
+    BuildContext context, {
+    required String eventId,
+    required String eventTitle,
+    required bool hasCoordinates,
+  }) {
+    unawaited(
+      showModalBottomSheet<void>(
+        context: context,
+        isScrollControlled: true,
+        useSafeArea: true,
+        builder: (_) => EventCheckinSheet(
+          eventId: eventId,
+          eventTitle: eventTitle,
+          hasEventCoordinates: hasCoordinates,
         ),
-      );
+      ),
+    );
   }
 
   @override
@@ -140,8 +149,13 @@ class EventDetailScreen extends ConsumerWidget {
                         DsButton(
                           label: 'Registrar Presença (Check-in)',
                           icon: Icons.qr_code_scanner_outlined,
-                          onPressed: () =>
-                              _openCheckInNotice(context, event.title),
+                          onPressed: () => _openCheckInSheet(
+                            context,
+                            eventId: event.id,
+                            eventTitle: event.title,
+                            hasCoordinates: event.latitude != null &&
+                                event.longitude != null,
+                          ),
                         ),
                         DsButton(
                           label: 'Compartilhar evento',

@@ -230,7 +230,9 @@ void main() {
 
       await tester.tap(find.text('Registrar Presença (Check-in)'));
       await tester.pumpAndSettle();
-      expect(find.textContaining('Check-in presencial'), findsOneWidget);
+      expect(find.text('Check-in no Evento'), findsOneWidget);
+      await tester.tap(find.byTooltip('Fechar'));
+      await tester.pumpAndSettle();
 
       await tester.tap(find.text('Compartilhar evento'));
       await tester.pumpAndSettle();
