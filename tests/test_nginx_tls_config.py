@@ -14,6 +14,8 @@ HTTP_TEMPLATE = NGINX_TEMPLATES_DIR / "http.conf.template"
 HTTPS_TEMPLATE = NGINX_TEMPLATES_DIR / "https.conf.template"
 ENTRYPOINT_NGINX = DOCKER_DIR / "entrypoint-nginx.sh"
 SETUP_TLS_SCRIPT = DOCKER_DIR / "setup-tls-duckdns.sh"
+WEB_INDEX_HTML = DOCKER_DIR / "web" / "index.html"
+COMPOSE_FILE = REPO_ROOT / "deployments" / "docker-compose.yml"
 
 
 def _require_docker_and_openssl() -> None:
@@ -64,8 +66,25 @@ def test_nginx_templates_and_scripts_exist_and_are_executable():
     assert HTTPS_TEMPLATE.is_file()
     assert ENTRYPOINT_NGINX.is_file()
     assert SETUP_TLS_SCRIPT.is_file()
+    assert WEB_INDEX_HTML.is_file(), "deployments/docker/web/index.html fallback deve existir"
     assert os.access(ENTRYPOINT_NGINX, os.X_OK), "entrypoint-nginx.sh deve ser executável"
     assert os.access(SETUP_TLS_SCRIPT, os.X_OK), "setup-tls-duckdns.sh deve ser executável"
+
+    compose_content = COMPOSE_FILE.read_text(encoding="utf-8")
+    assert "./docker/web:/usr/share/nginx/html:ro" in compose_content
+    assert "http://127.0.0.1:80/health" in compose_content
+
+
+def test_templates_preserve_nginx_spa_and_proxy_variables_after_envsubst():
+    for template_path, domain in (
+        (HTTP_TEMPLATE, "localhost"),
+        (HTTPS_TEMPLATE, "test-dsm.duckdns.org"),
+    ):
+        rendered = _render_template(template_path, domain)
+        assert "${DUCKDNS_DOMAIN}" not in rendered
+        assert "try_files $uri $uri/ /index.html;" in rendered
+        assert "root /usr/share/nginx/html;" in rendered
+        assert "include /etc/nginx/mime.types;" in rendered
 
 
 def test_http_template_passes_nginx_t(tmp_path: Path):

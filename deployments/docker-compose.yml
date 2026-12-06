@@ -145,6 +145,7 @@ services:
     volumes:
       - ./docker/entrypoint-nginx.sh:/entrypoint-nginx.sh:ro
       - ./docker/nginx:/etc/nginx/templates-custom:ro
+      - ./docker/web:/usr/share/nginx/html:ro
       - /etc/letsencrypt:/etc/letsencrypt:ro
       - /var/www/certbot:/var/www/certbot:ro
     depends_on:
@@ -153,7 +154,7 @@ services:
       broker:
         condition: service_healthy
     healthcheck:
-      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:80/ > /dev/null"]
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:80/health > /dev/null"]
       interval: 5s
       timeout: 5s
       retries: 10
