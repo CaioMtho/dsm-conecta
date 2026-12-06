@@ -152,7 +152,7 @@ cd ~/dsm-conecta/deployments
 export DUCKDNS_SUBDOMAIN="<subdominio>"
 export DUCKDNS_TOKEN="<seu-token-duckdns>"
 export CERTBOT_EMAIL="<seu-email@fatec.sp.gov.br>"
-./docker/setup-tls-duckdns.sh
+sudo -E ./docker/setup-tls-duckdns.sh
 ```
 
 O script atualiza o IP no DuckDNS, emite o certificado Let's Encrypt em `/etc/letsencrypt` via container efêmero `certbot/certbot` (sem daemon em RAM) e registra no `crontab` a atualização do DuckDNS a cada 15 minutos e a renovação diária às 03h com reload do `dsm_nginx`.

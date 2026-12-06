@@ -58,7 +58,11 @@ def test_ci_workflow_enforces_gateway_coverage_above_70_percent():
     )
     assert python_job is not None
     body = python_job.group(1)
-    assert re.search(
-        r'uv run pytest.*--cov=apps/gateway/src.*--cov-fail-under=(\d+)',
+    match = re.search(
+        r"uv run pytest.*--cov=apps/gateway/src.*--cov-fail-under=(\d+)",
         body,
-    ), f"Esperado gate de cobertura >= 70% para apps/gateway/src em: {body!r}"
+    )
+    assert match is not None, (
+        f"Esperado gate de cobertura >= 70% para apps/gateway/src em: {body!r}"
+    )
+    assert int(match.group(1)) >= 70
