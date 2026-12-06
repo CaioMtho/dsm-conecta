@@ -286,12 +286,14 @@ def test_flutter_manifests_entitlements_branding_and_config_boundaries():
     assert 'gtk_window_set_title(window, "DSM Conecta");' in linux_app
     assert '"client"' not in linux_app
 
-    for cfg_name in ("dev.json", "remote.json"):
-        cfg = json.loads(
-            (CLIENT_DIR / "config" / cfg_name).read_text(encoding="utf-8")
-        )
-        assert "API_BASE_URL" not in cfg
-        assert "WS_BASE_URL" not in cfg
+    dev_cfg = json.loads((CLIENT_DIR / "config" / "dev.json").read_text(encoding="utf-8"))
+    remote_cfg = json.loads(
+        (CLIENT_DIR / "config" / "remote.json").read_text(encoding="utf-8")
+    )
+    assert dev_cfg["API_BASE_URL"] == ""
+    assert dev_cfg["WS_BASE_URL"] == ""
+    assert remote_cfg["API_BASE_URL"].startswith("https://")
+    assert "WS_BASE_URL" in remote_cfg
 
 
 def test_makefile_defines_deterministic_web_port_target():

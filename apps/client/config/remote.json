@@ -1,4 +1,6 @@
 {
+  "API_BASE_URL": "https://YOUR_OCI_SUBDOMAIN.duckdns.org",
+  "WS_BASE_URL": "",
   "MQTT_HOST": "YOUR_OCI_VM_HOST",
   "MQTT_TCP_PORT": "1883",
   "MQTT_WS_PORT": "80",

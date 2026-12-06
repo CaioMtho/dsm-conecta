@@ -1,4 +1,5 @@
 import 'package:client/core/design_system/design_system.dart';
+import 'package:client/core/navigation/app_shell.dart';
 import 'package:client/core/privacy/privacy_storage.dart';
 import 'package:client/core/sensors/sensor_providers.dart';
 import 'package:client/core/telemetry/telemetry_gatekeeper.dart';
@@ -57,6 +58,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byType(MqttStatusIcon), findsOneWidget);
+    expect(find.byType(AppShell), findsOneWidget);
   });
 
   testWidgets('navigates to SettingsScreen when settings icon is tapped', (
@@ -79,6 +81,11 @@ void main() {
     expect(find.byType(ConsentDialog), findsNothing);
 
     await tester.tap(find.byKey(const Key('appbar_settings_button')));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(SettingsScreen), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('btn_regenerate_session')));
     await tester.pumpAndSettle();
 
     expect(find.byType(SettingsScreen), findsOneWidget);

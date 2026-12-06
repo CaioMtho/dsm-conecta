@@ -3,16 +3,28 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../telemetry/telemetry_dispatcher.dart';
 
+typedef TelemetryDispatcherReader = TelemetryDispatcher Function();
+
 final telemetryRouteObserverProvider = Provider<TelemetryRouteObserver>((ref) {
-  final dispatcher = ref.watch(telemetryDispatcherProvider);
-  return TelemetryRouteObserver(dispatcher: dispatcher);
+  return TelemetryRouteObserver(
+    dispatcherReader: () => ref.read(telemetryDispatcherProvider),
+  );
 });
 
 class TelemetryRouteObserver extends NavigatorObserver {
-  final TelemetryDispatcher dispatcher;
+  final TelemetryDispatcherReader _dispatcherReader;
   final Map<Route<dynamic>, DateTime> _entryTimestamps = {};
 
-  TelemetryRouteObserver({required this.dispatcher});
+  TelemetryRouteObserver({
+    TelemetryDispatcher? dispatcher,
+    TelemetryDispatcherReader? dispatcherReader,
+  })  : assert(
+          dispatcher != null || dispatcherReader != null,
+          'Either dispatcher or dispatcherReader must be provided.',
+        ),
+        _dispatcherReader = dispatcherReader ?? (() => dispatcher!);
+
+  TelemetryDispatcher get dispatcher => _dispatcherReader();
 
   bool _isTrackable(Route<dynamic>? route) {
     if (route == null) return false;
