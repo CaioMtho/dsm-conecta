@@ -37,6 +37,7 @@ Future<void> pumpGoldenWidget(
   ThemeData? theme,
   List<Override> providerOverrides = const [],
   bool wrapInScaffold = false,
+  bool settle = true,
 }) async {
   tester.view.devicePixelRatio = 1.0;
   tester.view.physicalSize = viewport.size;
@@ -58,7 +59,11 @@ Future<void> pumpGoldenWidget(
       ),
     ),
   );
-  await tester.pumpAndSettle();
+  if (settle) {
+    await tester.pumpAndSettle();
+  } else {
+    await tester.pump();
+  }
 }
 
 Future<void> expectGoldenMatch(
@@ -81,10 +86,12 @@ void testGoldenMatrix({
   required WidgetBuilder builder,
   List<GoldenViewport> viewports = GoldenViewport.values,
   List<Brightness> brightnesses = Brightness.values,
+  ThemeData Function(Brightness)? themeBuilder,
   FutureOr<List<Override>> Function()? overridesBuilder,
   Finder Function()? finderBuilder,
   Future<void> Function(WidgetTester)? afterPump,
   bool wrapInScaffold = false,
+  bool settle = true,
   String goldenDirectory = 'goldens',
 }) {
   for (final viewport in viewports) {
@@ -99,8 +106,10 @@ void testGoldenMatrix({
           tester,
           viewport: viewport,
           brightness: brightness,
+          theme: themeBuilder?.call(brightness),
           providerOverrides: overrides,
           wrapInScaffold: wrapInScaffold,
+          settle: settle,
           child: Builder(builder: builder),
         );
 

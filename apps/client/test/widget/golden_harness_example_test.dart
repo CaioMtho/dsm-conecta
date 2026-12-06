@@ -38,5 +38,47 @@ void main() {
       expect(MediaQuery.sizeOf(context), GoldenViewport.desktop.size);
       expect(Theme.of(context).brightness, Brightness.dark);
     });
+
+    testWidgets('supports settle=false for continuous animations', (
+      tester,
+    ) async {
+      await pumpGoldenWidget(
+        tester,
+        wrapInScaffold: true,
+        settle: false,
+        child: const Center(child: CircularProgressIndicator()),
+      );
+
+      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+    });
+
+    testGoldenMatrix(
+      description: 'ConsentDialog supports custom themeBuilder',
+      goldenName: 'consent_dialog_custom_theme',
+      viewports: const [GoldenViewport.mobile],
+      brightnesses: const [Brightness.light],
+      themeBuilder: (brightness) => ThemeData(
+        colorScheme: ColorScheme.fromSeed(
+          seedColor: Colors.teal,
+          brightness: brightness,
+        ),
+        useMaterial3: true,
+        platform: TargetPlatform.android,
+      ),
+      wrapInScaffold: true,
+      overridesBuilder: () async {
+        SharedPreferences.setMockInitialValues({});
+        final prefs = await SharedPreferences.getInstance();
+        return [sharedPreferencesProvider.overrideWithValue(prefs)];
+      },
+      builder: (_) => const ConsentDialog(),
+      afterPump: (tester) async {
+        final expectedScheme = ColorScheme.fromSeed(
+          seedColor: Colors.teal,
+        );
+        final context = tester.element(find.byType(ConsentDialog));
+        expect(Theme.of(context).colorScheme.primary, expectedScheme.primary);
+      },
+    );
   });
 }

@@ -1,5 +1,8 @@
 -- Seed idempotente mínimo para desenvolvimento local e revisão visual de UI.
 -- Não substitui o catálogo institucional definitivo (seed-content.sql / #59).
+-- Credenciais dev (Argon2id):
+--   coordenacao@fatec.sp.gov.br -> Admin@DSM2026
+--   editor.dev@fatec.sp.gov.br  -> Editor@DSM2026
 
 INSERT INTO admin_users (id, email, name, password_hash, role, is_active)
 VALUES

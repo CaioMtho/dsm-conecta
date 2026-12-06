@@ -59,6 +59,9 @@ docker compose -f deployments/docker-compose.yml exec -T db sh -c 'psql -v ON_ER
   ```bash
   make seed-dev
   ```
+  Usuários administrativos criados para ambiente local de desenvolvimento:
+  - Coordenador: `coordenacao@fatec.sp.gov.br` / `Admin@DSM2026`
+  - Editor: `editor.dev@fatec.sp.gov.br` / `Editor@DSM2026`
 
 - **Modo Infraestrutura Isolada (`make up-infra`)**:
   Inicia unicamente os serviços base (`db`, `broker`, `nginx`) sem disparar o build das aplicações Python. Recomendado quando o desenvolvedor deseja executar o Gateway ou Ingestor nativamente no host com `uv run`.
