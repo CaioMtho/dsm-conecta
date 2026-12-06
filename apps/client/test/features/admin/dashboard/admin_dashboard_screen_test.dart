@@ -299,4 +299,61 @@ void main() {
       expect(fakeMetricsRepo.lastExportPublicOnly, isTrue);
     },
   );
+
+  testWidgets(
+    'renders without overflow at 360px mobile width with TextScaler 2.0',
+    (tester) async {
+      tester.view.physicalSize = const Size(360, 800);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final fakeMetricsRepo = _FakeMetricsRepo();
+      final container = ProviderContainer(
+        overrides: [
+          sharedPreferencesProvider.overrideWithValue(prefs),
+          authRepositoryProvider.overrideWithValue(_FakeAuthRepo()),
+          tokenStorageProvider.overrideWithValue(InMemoryTokenStorage()),
+          metricsRepositoryProvider.overrideWithValue(fakeMetricsRepo),
+          metricsWsClientFactoryProvider.overrideWithValue(
+            ({required onAuthFailure}) => MetricsWsClient(
+              config: const ApiConfig(apiBaseUrl: 'http://localhost:80'),
+              channelFactory: (_) => _TestWsChannel(),
+              onAuthFailure: onAuthFailure,
+            ),
+          ),
+          mqttConnectionStatusProvider.overrideWith(
+            (ref) => Stream.value(MqttConnectionStatus.connected),
+          ),
+        ],
+      );
+      addTearDown(container.dispose);
+
+      await container.read(authNotifierProvider.notifier).login(
+            email: 'coordenacao@fatec.sp.gov.br',
+            password: 'Admin@DSM2026',
+          );
+
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: MaterialApp(
+            theme: AppTheme.light(),
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(context).copyWith(
+                textScaler: const TextScaler.linear(2.0),
+              ),
+              child: child!,
+            ),
+            home: const AdminDashboardScreen(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
+      expect(find.text('Ao vivo'), findsOneWidget);
+      expect(find.text('Coordenador'), findsOneWidget);
+    },
+  );
 }

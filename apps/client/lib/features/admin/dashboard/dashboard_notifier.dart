@@ -136,6 +136,7 @@ class DashboardNotifier extends StateNotifier<DashboardState> {
   StreamSubscription<WsConnectionStatus>? _statusSub;
   VoidCallback? _removeLogoutHook;
   bool _started = false;
+  int _historicalRequestSeq = 0;
 
   DashboardNotifier({
     required Ref ref,
@@ -235,6 +236,7 @@ class DashboardNotifier extends StateNotifier<DashboardState> {
     final targetGranularity = granularity ?? state.granularity;
     final targetFrom = clearDateRange ? null : (from ?? state.fromDate);
     final targetTo = clearDateRange ? null : (to ?? state.toDate);
+    final requestSeq = ++_historicalRequestSeq;
 
     state = state.copyWith(
       granularity: targetGranularity,
@@ -250,20 +252,20 @@ class DashboardNotifier extends StateNotifier<DashboardState> {
         from: targetFrom,
         to: targetTo,
       );
-      if (!mounted) return;
+      if (!mounted || requestSeq != _historicalRequestSeq) return;
       state = state.copyWith(
         historical: response,
         isLoadingHistorical: false,
         historicalError: null,
       );
     } on ApiException catch (error) {
-      if (!mounted) return;
+      if (!mounted || requestSeq != _historicalRequestSeq) return;
       state = state.copyWith(
         isLoadingHistorical: false,
         historicalError: error.message,
       );
     } catch (_) {
-      if (!mounted) return;
+      if (!mounted || requestSeq != _historicalRequestSeq) return;
       state = state.copyWith(
         isLoadingHistorical: false,
         historicalError: 'Não foi possível carregar as séries históricas.',

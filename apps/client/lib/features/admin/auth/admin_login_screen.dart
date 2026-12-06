@@ -219,7 +219,7 @@ class _AuthAlertBanner extends StatelessWidget {
       liveRegion: true,
       child: Container(
         key: const Key('admin_login_error_banner'),
-        padding: const EdgeInsets.all(AppSpacing.sm + 4),
+        padding: const EdgeInsets.all(AppSpacing.md),
         decoration: BoxDecoration(
           color: backgroundColor,
           borderRadius: AppRadius.borderMd,

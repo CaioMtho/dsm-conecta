@@ -68,7 +68,9 @@ GoRouter createAppRouter({
               return AppRoutes.adminDashboard;
             }
 
-            if (path == AppRoutes.adminUsers && !authState.isCoordinator) {
+            if ((path == AppRoutes.adminUsers ||
+                    path.startsWith('${AppRoutes.adminUsers}/')) &&
+                !authState.isCoordinator) {
               return AppRoutes.adminDashboard;
             }
 

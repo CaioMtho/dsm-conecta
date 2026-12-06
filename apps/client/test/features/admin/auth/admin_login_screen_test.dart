@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:client/core/design_system/design_system.dart';
 import 'package:client/core/navigation/app_router.dart';
 import 'package:client/core/navigation/app_routes.dart';
@@ -105,6 +107,10 @@ class _StubMetricsRepository implements MetricsRepository {
 }
 
 class _NoopWsSink implements WebSocketSink {
+  final VoidCallback _onClose;
+
+  _NoopWsSink(this._onClose);
+
   @override
   void add(dynamic data) {}
   @override
@@ -112,12 +118,17 @@ class _NoopWsSink implements WebSocketSink {
   @override
   Future<dynamic> addStream(Stream<dynamic> stream) async {}
   @override
-  Future<dynamic> close([int? closeCode, String? closeReason]) async {}
+  Future<dynamic> close([int? closeCode, String? closeReason]) async {
+    _onClose();
+  }
   @override
   Future<dynamic> get done => Future<void>.value();
 }
 
 class _NoopWsChannel extends Fake implements WebSocketChannel {
+  final StreamController<dynamic> _controller =
+      StreamController<dynamic>.broadcast();
+
   @override
   int? get closeCode => null;
   @override
@@ -127,9 +138,9 @@ class _NoopWsChannel extends Fake implements WebSocketChannel {
   @override
   Future<void> get ready => Future<void>.value();
   @override
-  Stream<dynamic> get stream => const Stream<dynamic>.empty();
+  Stream<dynamic> get stream => _controller.stream;
   @override
-  WebSocketSink get sink => _NoopWsSink();
+  WebSocketSink get sink => _NoopWsSink(() => unawaited(_controller.close()));
 }
 
 void main() {
@@ -338,6 +349,13 @@ void main() {
       expect(
         router.routerDelegate.currentConfiguration.uri.path,
         AppRoutes.adminUsers,
+      );
+
+      router.go(AppRoutes.adminLogin);
+      await tester.pumpAndSettle();
+      expect(
+        router.routerDelegate.currentConfiguration.uri.path,
+        AppRoutes.adminDashboard,
       );
     });
   });

@@ -87,9 +87,12 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
         dashNotifier.clearExportMessages();
       }
 
-      final prevAlertId = previous?.activeAlerts.firstOrNull?.alertId;
+      final prevAlertIds = <String>{
+        for (final alert in previous?.activeAlerts ?? const <AnomalyAlert>[])
+          alert.alertId,
+      };
       final nextAlert = next.activeAlerts.firstOrNull;
-      if (nextAlert != null && nextAlert.alertId != prevAlertId) {
+      if (nextAlert != null && !prevAlertIds.contains(nextAlert.alertId)) {
         messenger.showSnackBar(
           SnackBar(
             content: Text(
@@ -101,33 +104,30 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
     });
 
     final user = authState.user;
+    final isCompactViewport = MediaQuery.sizeOf(context).width < 600;
 
     return Scaffold(
       appBar: DsAppBar(
         title: 'Dashboard Analítico',
         subtitle: user != null ? '${user.name} • ${user.email}' : null,
         actions: [
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xs),
-            child: Center(
-              child: _ConnectionStatusBadge(status: dashState.connectionStatus),
-            ),
-          ),
-          if (user != null)
+          if (!isCompactViewport) ...[
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xs),
               child: Center(
-                child: DsBadge(
-                  label: user.role.label,
-                  tone: user.role == AdminRole.coordenador
-                      ? DsBadgeTone.primary
-                      : DsBadgeTone.info,
-                  icon: user.role == AdminRole.coordenador
-                      ? Icons.verified_user_outlined
-                      : Icons.edit_outlined,
+                child: _ConnectionStatusBadge(
+                  status: dashState.connectionStatus,
                 ),
               ),
             ),
+            if (user != null)
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xs),
+                child: Center(
+                  child: _UserRoleBadge(role: user.role),
+                ),
+              ),
+          ],
           IconButton(
             tooltip: 'Voltar ao aplicativo público',
             icon: const Icon(Icons.home_outlined),
@@ -158,6 +158,9 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
                   selectedTab: _selectedTab,
                   selectedWindow: dashState.window,
                   lastHeartbeatAt: dashState.lastHeartbeatAt,
+                  connectionStatus:
+                      isCompactViewport ? dashState.connectionStatus : null,
+                  userRole: isCompactViewport ? user?.role : null,
                   onSelectTab: (tab) => setState(() => _selectedTab = tab),
                   onSelectWindow: dashNotifier.setWindow,
                 ),
@@ -219,10 +222,31 @@ class _ConnectionStatusBadge extends StatelessWidget {
   }
 }
 
+class _UserRoleBadge extends StatelessWidget {
+  final AdminRole role;
+
+  const _UserRoleBadge({required this.role});
+
+  @override
+  Widget build(BuildContext context) {
+    return DsBadge(
+      label: role.label,
+      tone: role == AdminRole.coordenador
+          ? DsBadgeTone.primary
+          : DsBadgeTone.info,
+      icon: role == AdminRole.coordenador
+          ? Icons.verified_user_outlined
+          : Icons.edit_outlined,
+    );
+  }
+}
+
 class _DashboardToolbar extends StatelessWidget {
   final _DashboardTab selectedTab;
   final MetricsWindow selectedWindow;
   final DateTime? lastHeartbeatAt;
+  final WsConnectionStatus? connectionStatus;
+  final AdminRole? userRole;
   final ValueChanged<_DashboardTab> onSelectTab;
   final ValueChanged<MetricsWindow> onSelectWindow;
 
@@ -230,6 +254,8 @@ class _DashboardToolbar extends StatelessWidget {
     required this.selectedTab,
     required this.selectedWindow,
     required this.lastHeartbeatAt,
+    this.connectionStatus,
+    this.userRole,
     required this.onSelectTab,
     required this.onSelectWindow,
   });
@@ -241,60 +267,77 @@ class _DashboardToolbar extends StatelessWidget {
 
     return DsCard(
       padding: const EdgeInsets.all(AppSpacing.md),
-      child: Wrap(
-        spacing: AppSpacing.md,
-        runSpacing: AppSpacing.sm,
-        crossAxisAlignment: WrapCrossAlignment.center,
-        alignment: WrapAlignment.spaceBetween,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Wrap(
-            spacing: AppSpacing.xs,
-            runSpacing: AppSpacing.xs,
-            children: [
-              DsChip(
-                key: const Key('dashboard_tab_realtime'),
-                label: 'Tempo Real',
-                icon: Icons.bolt_outlined,
-                selected: selectedTab == _DashboardTab.realtime,
-                onSelected: (_) => onSelectTab(_DashboardTab.realtime),
-              ),
-              DsChip(
-                key: const Key('dashboard_tab_historical'),
-                label: 'Histórico e Exportação',
-                icon: Icons.timeline_outlined,
-                selected: selectedTab == _DashboardTab.historical,
-                onSelected: (_) => onSelectTab(_DashboardTab.historical),
-              ),
-            ],
-          ),
-          if (selectedTab == _DashboardTab.realtime)
+          if (connectionStatus != null || userRole != null) ...[
             Wrap(
               spacing: AppSpacing.xs,
               runSpacing: AppSpacing.xs,
-              crossAxisAlignment: WrapCrossAlignment.center,
               children: [
-                Text(
-                  'Janela:',
-                  style: theme.textTheme.labelLarge?.copyWith(
-                    color: colorScheme.onSurfaceVariant,
-                  ),
-                ),
-                for (final window in MetricsWindow.values)
-                  DsChip(
-                    key: Key('window_chip_${window.apiValue}'),
-                    label: window.label,
-                    selected: selectedWindow == window,
-                    onSelected: (_) => onSelectWindow(window),
-                  ),
-                if (lastHeartbeatAt != null)
-                  Text(
-                    'Último sinal: ${_formatTime(lastHeartbeatAt!)}',
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: colorScheme.onSurfaceVariant,
-                    ),
-                  ),
+                if (connectionStatus != null)
+                  _ConnectionStatusBadge(status: connectionStatus!),
+                if (userRole != null) _UserRoleBadge(role: userRole!),
               ],
             ),
+            const SizedBox(height: AppSpacing.sm),
+          ],
+          Wrap(
+            spacing: AppSpacing.md,
+            runSpacing: AppSpacing.sm,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            alignment: WrapAlignment.spaceBetween,
+            children: [
+              Wrap(
+                spacing: AppSpacing.xs,
+                runSpacing: AppSpacing.xs,
+                children: [
+                  DsChip(
+                    key: const Key('dashboard_tab_realtime'),
+                    label: 'Tempo Real',
+                    icon: Icons.bolt_outlined,
+                    selected: selectedTab == _DashboardTab.realtime,
+                    onSelected: (_) => onSelectTab(_DashboardTab.realtime),
+                  ),
+                  DsChip(
+                    key: const Key('dashboard_tab_historical'),
+                    label: 'Histórico e Exportação',
+                    icon: Icons.timeline_outlined,
+                    selected: selectedTab == _DashboardTab.historical,
+                    onSelected: (_) => onSelectTab(_DashboardTab.historical),
+                  ),
+                ],
+              ),
+              if (selectedTab == _DashboardTab.realtime)
+                Wrap(
+                  spacing: AppSpacing.xs,
+                  runSpacing: AppSpacing.xs,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Text(
+                      'Janela:',
+                      style: theme.textTheme.labelLarge?.copyWith(
+                        color: colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                    for (final window in MetricsWindow.values)
+                      DsChip(
+                        key: Key('window_chip_${window.apiValue}'),
+                        label: window.label,
+                        selected: selectedWindow == window,
+                        onSelected: (_) => onSelectWindow(window),
+                      ),
+                    if (lastHeartbeatAt != null)
+                      Text(
+                        'Último sinal: ${_formatTime(lastHeartbeatAt!)}',
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                  ],
+                ),
+            ],
+          ),
         ],
       ),
     );
@@ -682,12 +725,12 @@ class _QuizDistributionCard extends StatelessWidget {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
     final customColors = context.customColors;
-    final palette = <Color>[
-      colorScheme.primary,
-      customColors.info,
-      customColors.success,
-      customColors.warning,
-      colorScheme.secondary,
+    final palette = <(Color, Color)>[
+      (colorScheme.primary, colorScheme.onPrimary),
+      (customColors.info, customColors.onInfo),
+      (customColors.success, customColors.onSuccess),
+      (customColors.warning, customColors.onWarning),
+      (colorScheme.secondary, colorScheme.onSecondary),
     ];
     final entries = distribution.entries.toList(growable: false);
 
@@ -716,10 +759,10 @@ class _QuizDistributionCard extends StatelessWidget {
                             value: entries[i].value.count.toDouble(),
                             title:
                                 '${entries[i].value.percentage.toStringAsFixed(0)}%',
-                            color: palette[i % palette.length],
+                            color: palette[i % palette.length].$1,
                             radius: 54,
                             titleStyle: theme.textTheme.labelMedium?.copyWith(
-                              color: colorScheme.onPrimary,
+                              color: palette[i % palette.length].$2,
                               fontWeight: FontWeight.w700,
                             ),
                           ),
@@ -743,14 +786,16 @@ class _QuizDistributionCard extends StatelessWidget {
                               width: 12,
                               height: 12,
                               decoration: BoxDecoration(
-                                color: palette[i % palette.length],
+                                color: palette[i % palette.length].$1,
                                 shape: BoxShape.circle,
                               ),
                             ),
                             const SizedBox(width: AppSpacing.xs),
-                            Text(
-                              '${_profileLabel(entries[i].key)} (${entries[i].value.count} • ${entries[i].value.percentage.toStringAsFixed(1)}%)',
-                              style: theme.textTheme.bodySmall,
+                            Flexible(
+                              child: Text(
+                                '${_profileLabel(entries[i].key)} (${entries[i].value.count} • ${entries[i].value.percentage.toStringAsFixed(1)}%)',
+                                style: theme.textTheme.bodySmall,
+                              ),
                             ),
                           ],
                         ),
@@ -787,16 +832,37 @@ class _EventCheckinsCard extends StatelessWidget {
               ),
             )
           : Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 for (final entry in entries)
-                  ListTile(
-                    dense: true,
-                    contentPadding: EdgeInsets.zero,
-                    leading: const Icon(Icons.qr_code_2_outlined),
-                    title: Text(entry.key, style: theme.textTheme.bodyMedium),
-                    trailing: DsBadge(
-                      label: '${entry.value} check-in(s)',
-                      tone: DsBadgeTone.success,
+                  Padding(
+                    padding: const EdgeInsets.symmetric(
+                      vertical: AppSpacing.xs,
+                    ),
+                    child: Wrap(
+                      spacing: AppSpacing.sm,
+                      runSpacing: AppSpacing.xs,
+                      alignment: WrapAlignment.spaceBetween,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Icon(Icons.qr_code_2_outlined, size: 18),
+                            const SizedBox(width: AppSpacing.xs),
+                            Flexible(
+                              child: Text(
+                                entry.key,
+                                style: theme.textTheme.bodyMedium,
+                              ),
+                            ),
+                          ],
+                        ),
+                        DsBadge(
+                          label: '${entry.value} check-in(s)',
+                          tone: DsBadgeTone.success,
+                        ),
+                      ],
                     ),
                   ),
               ],
@@ -890,69 +956,75 @@ class _HistoricalAndExportSection extends StatelessWidget {
                   ),
                 )
               else
-                SizedBox(
-                  height: 240,
-                  child: LineChart(
-                    LineChartData(
-                      gridData: const FlGridData(show: true),
-                      borderData: FlBorderData(
-                        show: true,
-                        border: Border.all(color: colorScheme.outlineVariant),
-                      ),
-                      titlesData: FlTitlesData(
-                        topTitles: const AxisTitles(
-                          sideTitles: SideTitles(showTitles: false),
+                Semantics(
+                  label:
+                      'Gráfico histórico de interações (${state.granularity.label}) com ${series.length} ponto(s) no período selecionado',
+                  child: SizedBox(
+                    height: 240,
+                    child: LineChart(
+                      LineChartData(
+                        gridData: const FlGridData(show: true),
+                        borderData: FlBorderData(
+                          show: true,
+                          border: Border.all(color: colorScheme.outlineVariant),
                         ),
-                        rightTitles: const AxisTitles(
-                          sideTitles: SideTitles(showTitles: false),
+                        titlesData: FlTitlesData(
+                          topTitles: const AxisTitles(
+                            sideTitles: SideTitles(showTitles: false),
+                          ),
+                          rightTitles: const AxisTitles(
+                            sideTitles: SideTitles(showTitles: false),
+                          ),
+                          bottomTitles: AxisTitles(
+                            sideTitles: SideTitles(
+                              showTitles: true,
+                              reservedSize: 28,
+                              interval: series.length > 4
+                                  ? (series.length / 4).ceilToDouble()
+                                  : 1,
+                              getTitlesWidget: (value, _) {
+                                final idx = value.toInt();
+                                if (idx < 0 || idx >= series.length) {
+                                  return const SizedBox.shrink();
+                                }
+                                final dt = series[idx].bucket.toLocal();
+                                final label =
+                                    state.granularity == MetricsGranularity.hour
+                                        ? '${dt.hour.toString().padLeft(2, '0')}h'
+                                        : '${dt.day.toString().padLeft(2, '0')}/${dt.month.toString().padLeft(2, '0')}';
+                                return Padding(
+                                  padding: const EdgeInsets.only(
+                                    top: AppSpacing.xs,
+                                  ),
+                                  child: Text(
+                                    label,
+                                    style: theme.textTheme.labelSmall,
+                                  ),
+                                );
+                              },
+                            ),
+                          ),
                         ),
-                        bottomTitles: AxisTitles(
-                          sideTitles: SideTitles(
-                            showTitles: true,
-                            reservedSize: 28,
-                            interval: series.length > 4
-                                ? (series.length / 4).ceilToDouble()
-                                : 1,
-                            getTitlesWidget: (value, _) {
-                              final idx = value.toInt();
-                              if (idx < 0 || idx >= series.length) {
-                                return const SizedBox.shrink();
-                              }
-                              final dt = series[idx].bucket.toLocal();
-                              final label =
-                                  state.granularity == MetricsGranularity.hour
-                                      ? '${dt.hour.toString().padLeft(2, '0')}h'
-                                      : '${dt.day.toString().padLeft(2, '0')}/${dt.month.toString().padLeft(2, '0')}';
-                              return Padding(
-                                padding: const EdgeInsets.only(top: 6),
-                                child: Text(
-                                  label,
-                                  style: theme.textTheme.labelSmall,
+                        lineBarsData: [
+                          LineChartBarData(
+                            isCurved: true,
+                            color: colorScheme.primary,
+                            barWidth: 3,
+                            dotData: const FlDotData(show: true),
+                            belowBarData: BarAreaData(
+                              show: true,
+                              color: colorScheme.primary.withValues(alpha: 0.12),
+                            ),
+                            spots: [
+                              for (var i = 0; i < series.length; i++)
+                                FlSpot(
+                                  i.toDouble(),
+                                  series[i].totalEvents.toDouble(),
                                 ),
-                              );
-                            },
+                            ],
                           ),
-                        ),
+                        ],
                       ),
-                      lineBarsData: [
-                        LineChartBarData(
-                          isCurved: true,
-                          color: colorScheme.primary,
-                          barWidth: 3,
-                          dotData: const FlDotData(show: true),
-                          belowBarData: BarAreaData(
-                            show: true,
-                            color: colorScheme.primary.withValues(alpha: 0.12),
-                          ),
-                          spots: [
-                            for (var i = 0; i < series.length; i++)
-                              FlSpot(
-                                i.toDouble(),
-                                series[i].totalEvents.toDouble(),
-                              ),
-                          ],
-                        ),
-                      ],
                     ),
                   ),
                 ),
