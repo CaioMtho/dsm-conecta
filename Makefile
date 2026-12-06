@@ -1,10 +1,10 @@
 FLUTTER ?= $(shell command -v fvm >/dev/null 2>&1 && echo "fvm flutter" || echo "flutter")
 
-.PHONY: install up-all up-dev up-infra run-simulator run-client-dev run-client-remote test test-ingestor test-broker-auth test-integration verify-mqtt lint benchmark-load benchmark-latency
+.PHONY: install up-all up-dev up-infra seed-dev run-simulator run-client-dev run-client-web run-client-remote test test-ingestor test-broker-auth test-integration verify-mqtt lint benchmark-load benchmark-latency
 
 install:
 	uv sync --all-packages
-	cd apps/client && $(FLUTTER) pub get
+	cd apps/client && fvm install && $(FLUTTER) pub get
 
 up-all:
 	docker compose -f deployments/docker-compose.yml up -d
@@ -15,8 +15,14 @@ up-dev:
 up-infra:
 	docker compose -f deployments/docker-compose.yml up -d --no-build db broker nginx
 
+seed-dev:
+	docker compose -f deployments/docker-compose.yml exec -T db sh -c 'psql -v ON_ERROR_STOP=1 -U "$${POSTGRES_USER:-dsm_user}" -d "$${POSTGRES_DB:-dsm_conecta}"' < deployments/docker/seed-dev.sql
+
 run-client-dev:
 	cd apps/client && $(FLUTTER) run --dart-define-from-file=config/dev.json
+
+run-client-web:
+	cd apps/client && $(FLUTTER) run -d chrome --web-port=8080 --dart-define-from-file=config/dev.json
 
 run-client-remote:
 	cd apps/client && $(FLUTTER) run --dart-define-from-file=config/remote.json
@@ -25,7 +31,8 @@ run-simulator:
 	cd apps/simulator && uv run python -m simulator.main
 
 test:
-	uv run pytest --cov=apps/ingestor --cov-report=term-missing --cov-fail-under=70
+	uv run pytest -m "not integration" --cov=apps/ingestor --cov-report=term-missing --cov-fail-under=70
+	uv run pytest -m "not integration" --cov=apps/gateway/src --cov-report=term-missing --cov-fail-under=70
 	cd apps/client && $(FLUTTER) test
 
 test-ingestor:

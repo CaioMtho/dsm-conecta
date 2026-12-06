@@ -409,6 +409,49 @@ async def test_openapi_schema_docs_and_cors(client: AsyncClient):
     assert cors_resp.status_code == 200
     assert cors_resp.headers["access-control-allow-origin"] == "http://localhost:8080"
 
+    for dev_origin in ("http://localhost:54321", "http://127.0.0.1:49152"):
+        ephemeral_cors = await client.options(
+            "/api/v1/auth/login",
+            headers={
+                "Origin": dev_origin,
+                "Access-Control-Request-Method": "POST",
+            },
+        )
+        assert ephemeral_cors.status_code == 200
+        assert ephemeral_cors.headers["access-control-allow-origin"] == dev_origin
+
+    blocked_cors = await client.options(
+        "/api/v1/auth/login",
+        headers={
+            "Origin": "https://evil.example.com",
+            "Access-Control-Request-Method": "POST",
+        },
+    )
+    assert "access-control-allow-origin" not in blocked_cors.headers
+
+
+async def test_cors_blocks_ephemeral_localhost_in_production_mode():
+    prod_settings = GatewaySettings(
+        environment="production",
+        require_https_admin=True,
+        jwt_secret="production-secret-key-minimum-32-characters",
+        admin_initial_password="ProdStrongPassword@2026",
+        cors_allowed_origins="https://dsm.duckdns.org",
+    )
+    prod_app = create_app(settings=prod_settings, init_db=False)
+    async with AsyncClient(
+        transport=ASGITransport(app=prod_app, raise_app_exceptions=False),
+        base_url="http://testserver",
+    ) as ac:
+        resp = await ac.options(
+            "/api/v1/auth/login",
+            headers={
+                "Origin": "http://localhost:54321",
+                "Access-Control-Request-Method": "POST",
+            },
+        )
+    assert "access-control-allow-origin" not in resp.headers
+
 
 async def test_lifespan_initializes_pool_seeds_admin_and_runs_hooks(
     monkeypatch: pytest.MonkeyPatch,

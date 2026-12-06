@@ -50,10 +50,18 @@ docker compose -f deployments/docker-compose.yml exec -T db sh -c 'psql -v ON_ER
 ### 2. Modos de Inicialização do Docker Compose
 
 - **Modo Desenvolvimento com Hot-Reload (`make up-dev`)**:
-  Aplica a sobreposição `deployments/docker-compose.dev.yml`, montando o código fonte (`apps/gateway`, `apps/ingestor`, `packages/schemas`) via volumes no container e habilitando o `--reload` no Uvicorn. Alterações salvas no código são refletidas instantaneamente sem necessidade de rebuild.
+  Aplica a sobreposição `deployments/docker-compose.dev.yml`, montando o código fonte (`apps/gateway`, `apps/ingestor`, `packages/schemas`) via volumes no container e habilitando o `--reload` no Uvicorn (Gateway) e o watcher de reload no Ingestor (`deployments/docker/reload-ingestor.py`). Alterações salvas no código são refletidas instantaneamente sem necessidade de rebuild.
   ```bash
   make up-dev
   ```
+
+  Para popular o banco com massa mínima idempotente de desenvolvimento e revisão de UI (`deployments/docker/seed-dev.sql`):
+  ```bash
+  make seed-dev
+  ```
+  Usuários administrativos criados para ambiente local de desenvolvimento:
+  - Coordenador: `coordenacao@fatec.sp.gov.br` / `Admin@DSM2026`
+  - Editor: `editor.dev@fatec.sp.gov.br` / `Editor@DSM2026`
 
 - **Modo Infraestrutura Isolada (`make up-infra`)**:
   Inicia unicamente os serviços base (`db`, `broker`, `nginx`) sem disparar o build das aplicações Python. Recomendado quando o desenvolvedor deseja executar o Gateway ou Ingestor nativamente no host com `uv run`.
@@ -88,6 +96,12 @@ Para executar o app apontando para a infraestrutura local:
 
 ```bash
 make run-client-dev
+```
+
+Para executar especificamente no Chrome com porta determinística (`--web-port=8080`, alinhada ao CORS dev do Gateway):
+
+```bash
+make run-client-web
 ```
 
 Este comando utiliza o arquivo de configuração `apps/client/config/dev.json`. O app resolve o host de desenvolvimento automaticamente:
@@ -171,6 +185,12 @@ docker compose up -d
 
 ```bash
 make test
+```
+
+Para atualizar snapshots de golden tests em `apps/client` quando houver mudança intencional de interface:
+
+```bash
+cd apps/client && fvm flutter test --update-goldens
 ```
 
 ### Executar Linters e Análise Estática
