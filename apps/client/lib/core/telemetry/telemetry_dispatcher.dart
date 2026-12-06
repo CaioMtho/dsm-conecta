@@ -49,6 +49,32 @@ class TelemetryDispatcher {
   Future<bool> dispatchScreenInteraction({
     required String screenName,
     required double durationSeconds,
+  }) {
+    return _dispatchScreenEvent(
+      payload: {
+        'screen_name': screenName,
+        'duration_seconds': durationSeconds,
+      },
+    );
+  }
+
+  Future<bool> dispatchShareInteraction({
+    required String contentType,
+    String? contentId,
+    required String outcome,
+  }) {
+    return _dispatchScreenEvent(
+      payload: {
+        'action': 'share',
+        'content_type': contentType,
+        if (contentId != null && contentId.isNotEmpty) 'content_id': contentId,
+        'outcome': outcome,
+      },
+    );
+  }
+
+  Future<bool> _dispatchScreenEvent({
+    required Map<String, dynamic> payload,
   }) async {
     if (!gatekeeper.canEmitTelemetry()) {
       return false;
@@ -66,10 +92,7 @@ class TelemetryDispatcher {
       sessionId: sessionId,
       source: platformSourceDetector.detect(),
       category: 'interacao_tela',
-      payload: {
-        'screen_name': screenName,
-        'duration_seconds': durationSeconds,
-      },
+      payload: payload,
     );
 
     if (bufferService != null) {
