@@ -1,6 +1,6 @@
 FLUTTER ?= $(shell command -v fvm >/dev/null 2>&1 && echo "fvm flutter" || echo "flutter")
 
-.PHONY: install up-all up-dev up-infra seed-dev run-simulator run-client-dev run-client-web run-client-remote build-client-apk build-client-web build-client-linux test test-ingestor test-broker-auth test-integration verify-mqtt lint benchmark-load benchmark-latency
+.PHONY: install up-all up-dev up-infra seed-dev run-simulator run-client-dev run-client-web run-client-remote build-client-apk build-client-web build-client-linux test test-ingestor test-broker-auth test-integration verify-mqtt lint benchmark-load benchmark-latency load-test-scale
 
 install:
 	uv sync --all-packages
@@ -68,3 +68,6 @@ benchmark-load:
 
 benchmark-latency:
 	uv run python apps/gateway/scripts/measure_latency.py
+
+load-test-scale:
+	uv run python -m simulator.load_test
