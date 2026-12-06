@@ -9,3 +9,5 @@ services:
     volumes:
       - ../apps/ingestor:/app/apps/ingestor
       - ../packages:/app/packages
+      - ./docker/reload-ingestor.py:/reload-ingestor.py:ro
+    command: ["uv", "run", "--no-sync", "--package", "ingestor", "python", "/reload-ingestor.py"]
