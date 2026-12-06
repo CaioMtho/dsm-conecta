@@ -61,6 +61,7 @@ def configure_analytics(application: FastAPI, settings: GatewaySettings) -> None
         engine=engine,
         coalesce_interval_seconds=settings.ws_coalesce_ms / 1000.0,
         heartbeat_interval_seconds=settings.ws_heartbeat_seconds,
+        send_timeout_seconds=settings.ws_send_timeout_seconds,
     )
     consumer.add_listener(ws_manager.on_analytics_event)
 

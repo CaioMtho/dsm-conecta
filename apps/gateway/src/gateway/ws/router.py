@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import inspect
+from contextlib import suppress
 from uuid import UUID
 
 from fastapi import APIRouter, Query, WebSocket, WebSocketDisconnect, status
@@ -17,12 +18,28 @@ from gateway.ws.manager import MetricsWebSocketManager
 router = APIRouter(tags=["Realtime WebSocket"])
 
 _ALLOWED_ADMIN_ROLES = frozenset({"editor", "coordenador"})
+MAX_WS_CLOSE_REASON_BYTES = 123
+
+
+def _truncate_close_reason(
+    reason: str,
+    max_bytes: int = MAX_WS_CLOSE_REASON_BYTES,
+) -> str:
+    encoded = reason.encode("utf-8")
+    if len(encoded) <= max_bytes:
+        return reason
+    return encoded[:max_bytes].decode("utf-8", errors="ignore")
 
 
 async def _close_policy_violation(websocket: WebSocket, reason: str) -> None:
     # Aceitar antes de fechar garante que o cliente receba o frame Close 1008 em ASGI/uvicorn.
-    await websocket.accept()
-    await websocket.close(code=status.WS_1008_POLICY_VIOLATION, reason=reason)
+    safe_reason = _truncate_close_reason(reason)
+    with suppress(WebSocketDisconnect, RuntimeError):
+        await websocket.accept()
+        await websocket.close(
+            code=status.WS_1008_POLICY_VIOLATION,
+            reason=safe_reason,
+        )
 
 
 def _is_https_or_wss(websocket: WebSocket) -> bool:
@@ -104,9 +121,9 @@ async def _authenticate_ws_admin(
 
 def _validate_ws_params(window: str, top_limit: int) -> str | None:
     if window not in ALLOWED_WINDOWS:
-        return f"Janela inválida: {window!r}."
+        return "Parâmetro window inválido."
     if not (1 <= top_limit <= MAX_TOP_LIMIT):
-        return f"top_limit inválido: {top_limit}."
+        return "Parâmetro top_limit inválido."
     return None
 
 

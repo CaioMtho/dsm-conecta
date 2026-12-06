@@ -3,8 +3,10 @@ from __future__ import annotations
 import argparse
 import asyncio
 import json
+import logging
 import math
 import os
+import sys
 import time
 from collections import Counter
 from collections.abc import Awaitable, Callable
@@ -20,6 +22,8 @@ import aiomqtt
 import httpx
 import websockets
 from schemas import EventCategory, EventSource, TelemetryEvent
+
+logger = logging.getLogger("measure_latency")
 
 RNF04_P95_LIMIT_MS = 500.0
 RNF05_P95_LIMIT_MS = 3000.0
@@ -249,8 +253,22 @@ async def measure_ws_mqtt_latency(
                     if idx < config.events and config.interval_ms > 0:
                         await asyncio.sleep(config.interval_ms / 1000.0)
 
-            with suppress(TimeoutError):
-                await asyncio.wait_for(done_event.wait(), timeout=config.ws_timeout)
+            done_wait_task = asyncio.create_task(done_event.wait())
+            try:
+                done, _ = await asyncio.wait(
+                    {done_wait_task, receiver_task},
+                    timeout=config.ws_timeout,
+                    return_when=asyncio.FIRST_COMPLETED,
+                )
+                if receiver_task in done and not receiver_task.cancelled():
+                    exc = receiver_task.exception()
+                    if exc is not None:
+                        raise exc
+            finally:
+                if not done_wait_task.done():
+                    done_wait_task.cancel()
+                    with suppress(asyncio.CancelledError):
+                        await done_wait_task
         finally:
             receiver_task.cancel()
             with suppress(asyncio.CancelledError):
@@ -331,8 +349,22 @@ async def measure_http_latency(
             await asyncio.gather(*tasks)
         finally:
             if seeded_course_id is not None:
-                with suppress(httpx.HTTPError):
-                    await client.delete(f"/api/v1/admin/course/{seeded_course_id}")
+                try:
+                    del_resp = await client.delete(
+                        f"/api/v1/admin/course/{seeded_course_id}"
+                    )
+                    if del_resp.status_code != 204:
+                        logger.warning(
+                            "Falha ao remover curso temporário de benchmark (%s): HTTP %s",
+                            seeded_course_id,
+                            del_resp.status_code,
+                        )
+                except httpx.HTTPError as exc:
+                    logger.warning(
+                        "Erro HTTP ao remover curso temporário de benchmark (%s): %s",
+                        seeded_course_id,
+                        exc,
+                    )
 
     all_latencies = [lat for _, _, lat in results]
     total_errors = sum(1 for _, status, _ in results if status != 200)
@@ -604,9 +636,27 @@ def parse_args(argv: list[str] | None = None) -> BenchmarkConfig:
 
 
 def main(argv: list[str] | None = None) -> int:
-    config = parse_args(argv)
-    return asyncio.run(execute_benchmark(config))
+    try:
+        config = parse_args(argv)
+    except ValueError as exc:
+        print(f"Erro nos argumentos de benchmark: {exc}", file=sys.stderr)
+        return 2
+
+    try:
+        return asyncio.run(execute_benchmark(config))
+    except (
+        ValueError,
+        httpx.HTTPError,
+        aiomqtt.MqttError,
+        websockets.WebSocketException,
+        OSError,
+        TimeoutError,
+        RuntimeError,
+    ) as exc:
+        print(f"Falha ao executar benchmark de latência: {exc}", file=sys.stderr)
+        return 1
 
 
 if __name__ == "__main__":
+    logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
     raise SystemExit(main())

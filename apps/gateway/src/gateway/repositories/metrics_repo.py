@@ -8,6 +8,7 @@ from typing import Any, Literal, Protocol
 import asyncpg
 
 Granularity = Literal["hour", "day"]
+DEFAULT_MAX_METRIC_ROWS = 10_000
 
 _AGGREGATE_VIEWS: dict[Granularity, str] = {
     "hour": "telemetry_hourly",
@@ -65,8 +66,16 @@ class MetricsRepositoryProtocol(Protocol):
 
 
 class MetricsRepository:
-    def __init__(self, pool: asyncpg.Pool) -> None:
+    def __init__(
+        self,
+        pool: asyncpg.Pool,
+        *,
+        max_rows: int = DEFAULT_MAX_METRIC_ROWS,
+    ) -> None:
+        if max_rows <= 0:
+            raise ValueError("max_rows deve ser maior que zero.")
         self._pool = pool
+        self._max_rows = max_rows
 
     async def query_historical_metrics(
         self,
@@ -86,9 +95,12 @@ class MetricsRepository:
             f"AND ($3::text IS NULL OR category = $3) "
             f"AND ($4::text IS NULL OR source = $4) "
             f"ORDER BY bucket ASC, category ASC, source ASC, screen_name ASC, "
-            f"event_ref_id ASC, quiz_profile ASC"
+            f"event_ref_id ASC, quiz_profile ASC "
+            f"LIMIT $5"
         )
-        rows = await self._pool.fetch(query, from_dt, to_dt, category, source)
+        rows = await self._pool.fetch(
+            query, from_dt, to_dt, category, source, self._max_rows
+        )
         return [HistoricalMetricRow.from_row(row) for row in rows]
 
     async def query_aggregated_metrics(
@@ -100,15 +112,19 @@ class MetricsRepository:
         min_group_size: int | None = None,
     ) -> list[HistoricalMetricRow]:
         view_name = _AGGREGATE_VIEWS[granularity]
-        having_clause = (
-            "HAVING SUM(event_count) >= 10 "
-            if min_group_size == 10
-            else (
-                "HAVING SUM(event_count) >= $3 "
-                if min_group_size is not None
-                else ""
-            )
-        )
+        if min_group_size == 10:
+            having_clause = "HAVING SUM(event_count) >= 10 "
+            limit_param = "$3"
+            args: tuple[Any, ...] = (from_dt, to_dt, self._max_rows)
+        elif min_group_size is not None:
+            having_clause = "HAVING SUM(event_count) >= $3 "
+            limit_param = "$4"
+            args = (from_dt, to_dt, min_group_size, self._max_rows)
+        else:
+            having_clause = ""
+            limit_param = "$3"
+            args = (from_dt, to_dt, self._max_rows)
+
         query = (
             f"SELECT bucket, category, source, screen_name, event_ref_id, quiz_profile, "
             f"SUM(event_count)::BIGINT AS event_count, "
@@ -125,10 +141,8 @@ class MetricsRepository:
             f"GROUP BY bucket, category, source, screen_name, event_ref_id, quiz_profile "
             f"{having_clause}"
             f"ORDER BY bucket ASC, category ASC, source ASC, screen_name ASC, "
-            f"event_ref_id ASC, quiz_profile ASC"
+            f"event_ref_id ASC, quiz_profile ASC "
+            f"LIMIT {limit_param}"
         )
-        if min_group_size is not None and min_group_size != 10:
-            rows = await self._pool.fetch(query, from_dt, to_dt, min_group_size)
-        else:
-            rows = await self._pool.fetch(query, from_dt, to_dt)
+        rows = await self._pool.fetch(query, *args)
         return [HistoricalMetricRow.from_row(row) for row in rows]

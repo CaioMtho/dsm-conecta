@@ -51,6 +51,8 @@ class GatewaySettings(BaseSettings):
     anomaly_flat_multiplier: float = Field(default=2.0, gt=0)
     ws_coalesce_ms: int = Field(default=250, ge=0)
     ws_heartbeat_seconds: float = Field(default=30.0, gt=0)
+    ws_send_timeout_seconds: float = Field(default=2.0, gt=0)
+    metrics_max_rows: int = Field(default=10_000, gt=0)
 
     @field_validator("database_url")
     @classmethod

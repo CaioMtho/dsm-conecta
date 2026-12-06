@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import csv
 import io
-from collections.abc import Callable
+from collections.abc import AsyncIterator, Callable
 from datetime import UTC, datetime, timedelta
 
 from gateway.errors import AppError
@@ -34,6 +34,42 @@ CSV_EXPORT_HEADERS = (
     "visitor_count_sum",
     "avg_duration_seconds",
 )
+_CSV_FORMULA_PREFIXES = ("=", "+", "-", "@", "\t", "\r")
+
+
+def _sanitize_csv_cell(value: str) -> str:
+    if value.startswith(_CSV_FORMULA_PREFIXES) or value.lstrip(" ").startswith(
+        _CSV_FORMULA_PREFIXES
+    ):
+        return f"'{value}"
+    return value
+
+
+async def _iter_csv_chunks(items: list[HistoricalMetricItem]) -> AsyncIterator[str]:
+    buf = io.StringIO()
+    writer = csv.writer(buf, lineterminator="\n")
+
+    def _format_row(row_values: tuple[object, ...] | list[object]) -> str:
+        buf.seek(0)
+        buf.truncate(0)
+        writer.writerow(row_values)
+        return buf.getvalue()
+
+    yield _format_row(CSV_EXPORT_HEADERS)
+    for item in items:
+        yield _format_row(
+            [
+                item.bucket.isoformat(),
+                _sanitize_csv_cell(item.category),
+                _sanitize_csv_cell(item.source),
+                _sanitize_csv_cell(item.screen_name),
+                _sanitize_csv_cell(item.event_ref_id),
+                _sanitize_csv_cell(item.quiz_profile),
+                item.event_count,
+                item.visitor_count_sum,
+                "" if item.avg_duration_seconds is None else item.avg_duration_seconds,
+            ]
+        )
 
 
 def default_utc_clock() -> datetime:
@@ -184,6 +220,23 @@ class MetricsService:
         )
         return resolved_from, resolved_to, [_to_item(r) for r in rows]
 
+    async def stream_export_csv(
+        self,
+        *,
+        granularity: Granularity,
+        from_dt: datetime | None,
+        to_dt: datetime | None,
+        public_only: bool,
+    ) -> AsyncIterator[str]:
+        # A consulta roda antes do primeiro byte para que erros de validação virem 4xx e não falhas pós-headers.
+        _, _, items = await self._fetch_export_rows(
+            granularity=granularity,
+            from_dt=from_dt,
+            to_dt=to_dt,
+            public_only=public_only,
+        )
+        return _iter_csv_chunks(items)
+
     async def export_csv(
         self,
         *,
@@ -192,34 +245,13 @@ class MetricsService:
         to_dt: datetime | None,
         public_only: bool,
     ) -> str:
-        _, _, items = await self._fetch_export_rows(
+        stream = await self.stream_export_csv(
             granularity=granularity,
             from_dt=from_dt,
             to_dt=to_dt,
             public_only=public_only,
         )
-        buf = io.StringIO()
-        writer = csv.writer(buf, lineterminator="\n")
-        writer.writerow(CSV_EXPORT_HEADERS)
-        for item in items:
-            writer.writerow(
-                [
-                    item.bucket.isoformat(),
-                    item.category,
-                    item.source,
-                    item.screen_name,
-                    item.event_ref_id,
-                    item.quiz_profile,
-                    item.event_count,
-                    item.visitor_count_sum,
-                    (
-                        ""
-                        if item.avg_duration_seconds is None
-                        else item.avg_duration_seconds
-                    ),
-                ]
-            )
-        return buf.getvalue()
+        return "".join([chunk async for chunk in stream])
 
     async def export_json(
         self,

@@ -4,11 +4,17 @@ from datetime import datetime
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Query, Request, Response
+from fastapi.responses import StreamingResponse
 from schemas import EventCategory, EventSource
 
 from gateway.analytics.engine import DEFAULT_TOP_LIMIT, MAX_TOP_LIMIT
 from gateway.analytics.models import RealtimeSnapshot
-from gateway.dependencies import DbPoolDep, enforce_https_admin, require_roles
+from gateway.dependencies import (
+    DbPoolDep,
+    SettingsDep,
+    enforce_https_admin,
+    require_roles,
+)
 from gateway.repositories.metrics_repo import MetricsRepository
 from gateway.schemas.auth import AdminUserOut
 from gateway.schemas.common import ErrorResponse
@@ -24,8 +30,10 @@ EditorOrCoordinatorDep = Annotated[
 ]
 
 
-def get_metrics_service(pool: DbPoolDep) -> MetricsService:
-    return MetricsService(repo=MetricsRepository(pool))
+def get_metrics_service(pool: DbPoolDep, settings: SettingsDep) -> MetricsService:
+    return MetricsService(
+        repo=MetricsRepository(pool, max_rows=settings.metrics_max_rows)
+    )
 
 
 MetricsServiceDep = Annotated[MetricsService, Depends(get_metrics_service)]
@@ -147,14 +155,14 @@ async def export_metrics(
     public_only: Annotated[bool, Query()] = False,
 ) -> Response:
     if export_format == "csv":
-        csv_body = await service.export_csv(
+        csv_stream = await service.stream_export_csv(
             granularity=granularity,
             from_dt=from_dt,
             to_dt=to_dt,
             public_only=public_only,
         )
-        return Response(
-            content=csv_body,
+        return StreamingResponse(
+            csv_stream,
             media_type="text/csv; charset=utf-8",
             headers={
                 "Content-Disposition": (

@@ -86,6 +86,7 @@ class WebSocketClient:
     top_limit: int = DEFAULT_TOP_LIMIT
     send_lock: asyncio.Lock = field(default_factory=asyncio.Lock)
     last_update_sent: float = -math.inf
+    in_flight: bool = False
     dirty: bool = False
     flush_task: asyncio.Task[None] | None = None
 
@@ -97,11 +98,13 @@ class MetricsWebSocketManager:
         engine: RealtimeAnalyticsEngine,
         coalesce_interval_seconds: float = 0.25,
         heartbeat_interval_seconds: float = 30.0,
+        send_timeout_seconds: float = 2.0,
         clock: Callable[[], datetime] = _default_clock,
     ) -> None:
         self._engine = engine
         self._coalesce_interval_seconds = coalesce_interval_seconds
         self._heartbeat_interval_seconds = heartbeat_interval_seconds
+        self._send_timeout_seconds = send_timeout_seconds
         self._clock = clock
         self._connections: set[WebSocketClient] = set()
         self._heartbeat_task: asyncio.Task[None] | None = None
@@ -184,14 +187,30 @@ class MetricsWebSocketManager:
                 "generated_at": self._now_iso(),
                 "alert": alert.model_dump(mode="json"),
             }
-            for client in list(self._connections):
-                if not client.is_public:
-                    await self._send_json_safe(client, alert_frame)
+            await asyncio.gather(
+                *(
+                    self._send_json_safe(client, alert_frame)
+                    for client in list(self._connections)
+                    if not client.is_public
+                ),
+                return_exceptions=True,
+            )
 
-        for client in list(self._connections):
-            await self._schedule_update(client)
+        frame_cache: dict[tuple[str, str, int, bool], dict[str, Any]] = {}
+        await asyncio.gather(
+            *(
+                self._schedule_update(client, frame_cache=frame_cache)
+                for client in list(self._connections)
+            ),
+            return_exceptions=True,
+        )
 
-    async def _schedule_update(self, client: WebSocketClient) -> None:
+    async def _schedule_update(
+        self,
+        client: WebSocketClient,
+        *,
+        frame_cache: dict[tuple[str, str, int, bool], dict[str, Any]] | None = None,
+    ) -> None:
         if client not in self._connections:
             return
 
@@ -200,11 +219,16 @@ class MetricsWebSocketManager:
 
         if (
             elapsed >= self._coalesce_interval_seconds
+            and not client.in_flight
             and (client.flush_task is None or client.flush_task.done())
         ):
             client.dirty = False
-            if await self._send_metrics_update(client):
-                client.last_update_sent = time.monotonic()
+            client.in_flight = True
+            client.last_update_sent = now_mono
+            try:
+                await self._send_metrics_update(client, frame_cache=frame_cache)
+            finally:
+                client.in_flight = False
             return
 
         client.dirty = True
@@ -216,19 +240,41 @@ class MetricsWebSocketManager:
             )
 
     async def _delayed_flush(self, client: WebSocketClient, delay: float) -> None:
-        await asyncio.sleep(delay)
-        if client not in self._connections:
-            return
-        client.flush_task = None
-        if client.dirty:
-            client.dirty = False
-            if await self._send_metrics_update(client):
+        try:
+            await asyncio.sleep(delay)
+            if client not in self._connections:
+                return
+            if client.dirty:
+                client.dirty = False
+                client.in_flight = True
                 client.last_update_sent = time.monotonic()
+                try:
+                    await self._send_metrics_update(client)
+                finally:
+                    client.in_flight = False
+        finally:
+            if client.flush_task is asyncio.current_task():
+                client.flush_task = None
+            if (
+                client.dirty
+                and client in self._connections
+                and not self._stopped
+            ):
+                client.flush_task = asyncio.create_task(
+                    self._delayed_flush(client, self._coalesce_interval_seconds),
+                    name="gateway-ws-coalesce-flush",
+                )
 
-    async def _send_metrics_update(self, client: WebSocketClient) -> bool:
+    async def _send_metrics_update(
+        self,
+        client: WebSocketClient,
+        *,
+        frame_cache: dict[tuple[str, str, int, bool], dict[str, Any]] | None = None,
+    ) -> bool:
         payload = self._build_snapshot_frame(
             frame_type="metrics_update",
             client=client,
+            frame_cache=frame_cache,
         )
         return await self._send_json_safe(client, payload)
 
@@ -237,7 +283,12 @@ class MetricsWebSocketManager:
         *,
         frame_type: str,
         client: WebSocketClient,
+        frame_cache: dict[tuple[str, str, int, bool], dict[str, Any]] | None = None,
     ) -> dict[str, Any]:
+        cache_key = (frame_type, client.window, client.top_limit, client.is_public)
+        if frame_cache is not None and cache_key in frame_cache:
+            return frame_cache[cache_key]
+
         snapshot = self._engine.get_snapshot(
             client.window,
             top_limit=client.top_limit,
@@ -247,12 +298,15 @@ class MetricsWebSocketManager:
             if client.is_public
             else snapshot.model_dump(mode="json")
         )
-        return {
+        frame = {
             "type": frame_type,
             "window": client.window,
             "generated_at": snapshot.generated_at.isoformat(),
             "data": data,
         }
+        if frame_cache is not None:
+            frame_cache[cache_key] = frame
+        return frame
 
     def _now_iso(self) -> str:
         now = self._clock()
@@ -271,7 +325,10 @@ class MetricsWebSocketManager:
             async with client.send_lock:
                 if client not in self._connections:
                     return False
-                await client.websocket.send_json(payload)
+                await asyncio.wait_for(
+                    client.websocket.send_json(payload),
+                    timeout=self._send_timeout_seconds,
+                )
             return True
         except Exception:
             logger.debug("Removendo conexão WebSocket após falha no envio.", exc_info=True)
@@ -287,5 +344,10 @@ class MetricsWebSocketManager:
                 "type": "heartbeat",
                 "generated_at": self._now_iso(),
             }
-            for client in list(self._connections):
-                await self._send_json_safe(client, frame)
+            await asyncio.gather(
+                *(
+                    self._send_json_safe(client, frame)
+                    for client in list(self._connections)
+                ),
+                return_exceptions=True,
+            )
