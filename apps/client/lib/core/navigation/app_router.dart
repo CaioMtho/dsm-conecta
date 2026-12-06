@@ -12,6 +12,7 @@ import 'telemetry_route_observer.dart';
 
 GoRouter createAppRouter({
   required NavigatorObserver observer,
+  GlobalKey<NavigatorState>? navigatorKey,
   String initialLocation = AppRoutes.home,
 }) {
   Widget wrapInShell(
@@ -34,6 +35,7 @@ GoRouter createAppRouter({
   }
 
   return GoRouter(
+    navigatorKey: navigatorKey,
     initialLocation: initialLocation,
     observers: [observer],
     routes: [
@@ -229,9 +231,17 @@ GoRouter createAppRouter({
   );
 }
 
+final rootNavigatorKeyProvider = Provider<GlobalKey<NavigatorState>>(
+  (ref) => GlobalKey<NavigatorState>(),
+);
+
 final appRouterProvider = Provider<GoRouter>((ref) {
   final observer = ref.watch(telemetryRouteObserverProvider);
-  final router = createAppRouter(observer: observer);
+  final navigatorKey = ref.watch(rootNavigatorKeyProvider);
+  final router = createAppRouter(
+    observer: observer,
+    navigatorKey: navigatorKey,
+  );
   ref.onDispose(router.dispose);
   return router;
 });
