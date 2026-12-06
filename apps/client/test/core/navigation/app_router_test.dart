@@ -18,6 +18,9 @@ import 'package:client/features/public_content/presentation/project_detail_scree
 import 'package:client/features/public_content/presentation/projects_screen.dart';
 import 'package:client/features/public_content/presentation/testimonials_screen.dart';
 import 'package:client/features/settings/settings_screen.dart';
+import 'package:client/features/visitor_interactions/data/visitor_interaction_models.dart';
+import 'package:client/features/visitor_interactions/data/visitor_interactions_repository.dart';
+import 'package:client/features/visitor_interactions/presentation/quiz_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -156,6 +159,20 @@ class _StubPublicContentRepository extends Fake
   }
 }
 
+class _StubVisitorInteractionsRepository extends Fake
+    implements VisitorInteractionsRepository {
+  static final DateTime _now = DateTime.utc(2026, 12, 6, 16, 0);
+
+  @override
+  Future<CachedResult<List<QuizQuestion>>> getQuizQuestions() async {
+    return CachedResult(
+      data: const [],
+      isFromCache: false,
+      cachedAt: _now,
+    );
+  }
+}
+
 void main() {
   late SharedPreferences prefs;
 
@@ -178,6 +195,9 @@ void main() {
             sharedPreferencesProvider.overrideWithValue(prefs),
             publicContentRepositoryProvider.overrideWithValue(
               _StubPublicContentRepository(),
+            ),
+            visitorInteractionsRepositoryProvider.overrideWithValue(
+              _StubVisitorInteractionsRepository(),
             ),
             mqttConnectionStatusProvider.overrideWith(
               (ref) => Stream.value(MqttConnectionStatus.connected),
@@ -224,6 +244,10 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byType(ContactFaqScreen), findsOneWidget);
 
+      router.go(AppRoutes.quiz);
+      await tester.pumpAndSettle();
+      expect(find.byType(QuizScreen), findsOneWidget);
+
       router.go(AppRoutes.adminDashboard);
       await tester.pumpAndSettle();
       expect(
@@ -248,6 +272,9 @@ void main() {
             sharedPreferencesProvider.overrideWithValue(prefs),
             publicContentRepositoryProvider.overrideWithValue(
               _StubPublicContentRepository(),
+            ),
+            visitorInteractionsRepositoryProvider.overrideWithValue(
+              _StubVisitorInteractionsRepository(),
             ),
             mqttConnectionStatusProvider.overrideWith(
               (ref) => Stream.value(MqttConnectionStatus.connected),
