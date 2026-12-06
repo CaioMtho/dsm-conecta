@@ -183,7 +183,7 @@ class _AdminLoginScreenState extends ConsumerState<AdminLoginScreen> {
                   const SizedBox(width: AppSpacing.xs),
                   Expanded(
                     child: Text(
-                      'Sessão protegida por JWT e canal cifrado em produção (RNF12).',
+                      'Sessão autenticada com acesso protegido em ambiente seguro.',
                       style: theme.textTheme.bodySmall?.copyWith(
                         color: colorScheme.onSurfaceVariant,
                       ),
