@@ -148,6 +148,30 @@ def test_settings_reject_dev_default_secrets_in_production_or_https_mode():
     assert hardened.require_https_admin is True
 
 
+def test_cors_origin_regex_enabled_only_in_unhardened_development():
+    dev_settings = GatewaySettings(environment="development", require_https_admin=False)
+    assert dev_settings.cors_origin_regex is not None
+
+    prod_settings = GatewaySettings(
+        environment="production",
+        require_https_admin=True,
+        jwt_secret="production-secret-key-minimum-32-characters",
+        admin_initial_password="ProdStrongPassword@2026",
+    )
+    assert prod_settings.cors_origin_regex is None
+
+    test_env_settings = GatewaySettings(environment="test", require_https_admin=False)
+    assert test_env_settings.cors_origin_regex is None
+
+    https_dev_settings = GatewaySettings(
+        environment="development",
+        require_https_admin=True,
+        jwt_secret="production-secret-key-minimum-32-characters",
+        admin_initial_password="ProdStrongPassword@2026",
+    )
+    assert https_dev_settings.cors_origin_regex is None
+
+
 def test_deployment_files_include_gateway_env_and_proxy_headers():
     dockerfile = (
         REPO_ROOT / "deployments" / "docker" / "Dockerfile.gateway"

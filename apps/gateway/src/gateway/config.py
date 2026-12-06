@@ -144,3 +144,9 @@ class GatewaySettings(BaseSettings):
             for origin in self.cors_allowed_origins.split(",")
             if origin.strip()
         ]
+
+    @property
+    def cors_origin_regex(self) -> str | None:
+        if self.environment == "development" and not self.require_https_admin:
+            return r"^http://(localhost|127\.0\.0\.1)(:\d+)?$"
+        return None
