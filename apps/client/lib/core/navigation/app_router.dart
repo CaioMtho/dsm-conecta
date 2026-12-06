@@ -6,7 +6,10 @@ import 'package:go_router/go_router.dart';
 import '../../features/admin/auth/admin_login_screen.dart';
 import '../../features/admin/auth/auth_notifier.dart';
 import '../../features/admin/auth/auth_state.dart';
+import '../../features/admin/content/admin_content_screen.dart';
 import '../../features/admin/dashboard/admin_dashboard_screen.dart';
+import '../../features/admin/messages/admin_messages_screen.dart';
+import '../../features/admin/users/admin_users_screen.dart';
 import '../../features/design_system_gallery/design_system_gallery_screen.dart';
 import '../../features/public_content/presentation/contact_faq_screen.dart';
 import '../../features/public_content/presentation/course_home_screen.dart';
@@ -221,26 +224,17 @@ GoRouter createAppRouter({
       GoRoute(
         path: AppRoutes.adminContent,
         name: 'AdminContentScreen',
-        builder: (context, state) => const _AdminRouteScaffold(
-          title: 'Gestão de Conteúdo',
-          subtitle: 'CRUD institucional e aprovação editorial.',
-        ),
+        builder: (context, state) => const AdminContentScreen(),
       ),
       GoRoute(
         path: AppRoutes.adminMessages,
         name: 'AdminMessagesScreen',
-        builder: (context, state) => const _AdminRouteScaffold(
-          title: 'Dúvidas Recebidas',
-          subtitle: 'Atendimento às mensagens dos visitantes.',
-        ),
+        builder: (context, state) => const AdminMessagesScreen(),
       ),
       GoRoute(
         path: AppRoutes.adminUsers,
         name: 'AdminUsersScreen',
-        builder: (context, state) => const _AdminRouteScaffold(
-          title: 'Usuários Administrativos',
-          subtitle: 'Gestão de acessos e papéis (RBAC).',
-        ),
+        builder: (context, state) => const AdminUsersScreen(),
       ),
     ],
   );
@@ -289,34 +283,6 @@ class _RouteSectionPlaceholder extends StatelessWidget {
           ),
         ),
       ),
-    );
-  }
-}
-
-class _AdminRouteScaffold extends StatelessWidget {
-  final String title;
-  final String subtitle;
-
-  const _AdminRouteScaffold({
-    required this.title,
-    required this.subtitle,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: DsAppBar(
-        title: title,
-        showConnectivityIndicator: true,
-        actions: [
-          IconButton(
-            tooltip: 'Voltar ao aplicativo público',
-            icon: const Icon(Icons.home_outlined),
-            onPressed: () => context.go(AppRoutes.home),
-          ),
-        ],
-      ),
-      body: _RouteSectionPlaceholder(title: title, subtitle: subtitle),
     );
   }
 }

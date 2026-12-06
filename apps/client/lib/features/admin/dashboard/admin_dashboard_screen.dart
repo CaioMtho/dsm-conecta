@@ -1,12 +1,12 @@
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 
 import '../../../core/design_system/design_system.dart';
 import '../../../core/navigation/app_routes.dart';
 import '../auth/admin_user.dart';
 import '../auth/auth_notifier.dart';
+import '../shared/admin_scaffold.dart';
 import 'dashboard_notifier.dart';
 import 'metrics_models.dart';
 
@@ -106,46 +106,29 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
     final user = authState.user;
     final isCompactViewport = MediaQuery.sizeOf(context).width < 600;
 
-    return Scaffold(
-      appBar: DsAppBar(
-        title: 'Dashboard Analítico',
-        subtitle: user != null ? '${user.name} • ${user.email}' : null,
-        actions: [
-          if (!isCompactViewport) ...[
+    return AdminScaffold(
+      currentRoute: AppRoutes.adminDashboard,
+      title: 'Dashboard Analítico',
+      subtitle: user != null ? '${user.name} • ${user.email}' : null,
+      actions: [
+        if (!isCompactViewport) ...[
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xs),
+            child: Center(
+              child: _ConnectionStatusBadge(
+                status: dashState.connectionStatus,
+              ),
+            ),
+          ),
+          if (user != null)
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xs),
               child: Center(
-                child: _ConnectionStatusBadge(
-                  status: dashState.connectionStatus,
-                ),
+                child: _UserRoleBadge(role: user.role),
               ),
             ),
-            if (user != null)
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xs),
-                child: Center(
-                  child: _UserRoleBadge(role: user.role),
-                ),
-              ),
-          ],
-          IconButton(
-            tooltip: 'Voltar ao aplicativo público',
-            icon: const Icon(Icons.home_outlined),
-            onPressed: () => GoRouter.maybeOf(context)?.go(AppRoutes.home),
-          ),
-          IconButton(
-            key: const Key('admin_logout_button'),
-            tooltip: 'Sair',
-            icon: const Icon(Icons.logout),
-            onPressed: () async {
-              await ref.read(authNotifierProvider.notifier).logout();
-              if (context.mounted) {
-                GoRouter.maybeOf(context)?.go(AppRoutes.adminLogin);
-              }
-            },
-          ),
         ],
-      ),
+      ],
       body: SingleChildScrollView(
         padding: AppSpacing.pagePadding,
         child: Center(
