@@ -125,7 +125,7 @@ def _sample_rows(now: datetime) -> list[HistoricalMetricRow]:
         ),
         HistoricalMetricRow(
             bucket=b3,
-            category="checkin_evento",
+            category="presenca_evento",
             source="app_mobile",
             screen_name="",
             event_ref_id="550e8400-e29b-41d4-a716-446655440010",

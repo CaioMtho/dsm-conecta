@@ -174,6 +174,7 @@ class PublicMetricsNotifier extends StateNotifier<PublicMetricsState> {
   }
 
   Future<PublicMetricsExportResult?> exportData(ExportFormat format) async {
+    if (state.isExporting) return null;
     state = state.copyWith(
       isExporting: true,
       exportFeedback: null,

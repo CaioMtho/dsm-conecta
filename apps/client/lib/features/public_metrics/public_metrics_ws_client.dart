@@ -174,11 +174,8 @@ class PublicMetricsWsClient {
   }
 
   void _closeCurrentChannel() {
-    final sub = _subscription;
+    unawaited(_subscription?.cancel());
     _subscription = null;
-    if (sub != null) {
-      unawaited(sub.cancel());
-    }
     final ch = _channel;
     _channel = null;
     if (ch != null) {
@@ -198,8 +195,6 @@ class PublicMetricsWsClient {
     _disposed = true;
     _intentionallyClosed = true;
     _cancelReconnectTimer();
-    unawaited(_subscription?.cancel());
-    _subscription = null;
     _closeCurrentChannel();
     unawaited(_framesController.close());
     unawaited(_statusController.close());

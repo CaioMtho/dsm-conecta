@@ -545,24 +545,28 @@ class _PublicQuizDistributionCard extends StatelessWidget {
               children: [
                 SizedBox(
                   height: 190,
-                  child: PieChart(
-                    PieChartData(
-                      sectionsSpace: 2,
-                      centerSpaceRadius: 36,
-                      sections: [
-                        for (var i = 0; i < entries.length; i++)
-                          PieChartSectionData(
-                            value: entries[i].value.count.toDouble(),
-                            title:
-                                '${entries[i].value.percentage.toStringAsFixed(0)}%',
-                            color: palette[i % palette.length].$1,
-                            radius: 54,
-                            titleStyle: theme.textTheme.labelMedium?.copyWith(
-                              color: palette[i % palette.length].$2,
-                              fontWeight: FontWeight.w700,
+                  child: Semantics(
+                    label: 'Gráfico de distribuição de afinidade vocacional',
+                    excludeSemantics: true,
+                    child: PieChart(
+                      PieChartData(
+                        sectionsSpace: 2,
+                        centerSpaceRadius: 36,
+                        sections: [
+                          for (var i = 0; i < entries.length; i++)
+                            PieChartSectionData(
+                              value: entries[i].value.count.toDouble(),
+                              title:
+                                  '${entries[i].value.percentage.toStringAsFixed(0)}%',
+                              color: palette[i % palette.length].$1,
+                              radius: 54,
+                              titleStyle: theme.textTheme.labelMedium?.copyWith(
+                                color: palette[i % palette.length].$2,
+                                fontWeight: FontWeight.w700,
+                              ),
                             ),
-                          ),
-                      ],
+                        ],
+                      ),
                     ),
                   ),
                 ),
@@ -723,7 +727,9 @@ class _IndexedBarChart extends StatelessWidget {
                   : '';
               return BarTooltipItem(
                 '$label\n${rod.toY.toInt()}',
-                (theme.textTheme.labelSmall ?? const TextStyle()).copyWith(
+                (theme.textTheme.labelSmall ??
+                        DefaultTextStyle.of(context).style)
+                    .copyWith(
                   color: colorScheme.onInverseSurface,
                 ),
               );
@@ -1051,13 +1057,13 @@ class _DataDictionaryDialog extends StatelessWidget {
       name: 'category',
       type: 'string',
       description:
-          'Categoria do evento agregado (ex.: interacao_tela, questionario_vocacional, checkin_evento, contagem_estande).',
+          'Categoria do evento agregado (interacao_tela, leitura_sensor, questionario_vocacional, presenca_evento ou contagem_estande).',
     ),
     (
       name: 'source',
       type: 'string',
       description:
-          'Origem do evento (app_mobile, app_web ou sensor_simulator).',
+          'Origem do evento (app_mobile, app_web, app_desktop ou sensor_simulator).',
     ),
     (
       name: 'screen_name',
@@ -1199,7 +1205,7 @@ class _DataDictionaryDialog extends StatelessWidget {
                     Text(
                       '• k-anonimato ≥ 10: grupos com menos de 10 registros são suprimidos antes da exposição pública ou exportação.\n'
                       '• Sem identificadores individuais: nenhum arquivo contém session_id, event_id, endereço IP ou dados pessoais.\n'
-                      '• Janela de retenção: agregações por hora ficam disponíveis por até 90 dias (90d) e agregações por dia por até 5 anos (5a).',
+                      '• Política de retenção (RNF20): eventos brutos retidos por 90 dias e agregações horárias e diárias mantidas por 5 anos; janela máxima de consulta via API de 90 dias para granularidade por hora e 5 anos para granularidade por dia.',
                       style: theme.textTheme.bodySmall?.copyWith(
                         color: customColors.onInfoContainer,
                       ),
@@ -1292,7 +1298,7 @@ Map<String, int> _resolveEventCheckins(
   }
   final counts = <String, int>{};
   for (final item in historicalItems) {
-    if (item.category == 'checkin_evento' && item.eventRefId.isNotEmpty) {
+    if (item.category == 'presenca_evento' && item.eventRefId.isNotEmpty) {
       counts[item.eventRefId] =
           (counts[item.eventRefId] ?? 0) + item.eventCount;
     }

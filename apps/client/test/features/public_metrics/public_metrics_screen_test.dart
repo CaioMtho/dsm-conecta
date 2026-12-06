@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:client/core/design_system/design_system.dart';
 import 'package:client/core/network/api/api_config.dart';
+import 'package:client/core/network/api/api_exceptions.dart';
 import 'package:client/features/admin/dashboard/export_file_saver.dart';
 import 'package:client/features/public_metrics/public_metrics_export_service.dart';
 import 'package:client/features/public_metrics/public_metrics_models.dart';
@@ -56,9 +57,14 @@ class _FakePublicMetricsRepo implements PublicMetricsRepository {
   final List<({ExportFormat format, MetricsGranularity granularity})>
       exportedCalls = [];
   List<HistoricalMetricItem> itemsToReturn;
+  Object? fetchError;
+  Object? exportError;
 
-  _FakePublicMetricsRepo({List<HistoricalMetricItem>? items})
-      : itemsToReturn = items ??
+  _FakePublicMetricsRepo({
+    List<HistoricalMetricItem>? items,
+    this.fetchError,
+    this.exportError,
+  }) : itemsToReturn = items ??
             [
               HistoricalMetricItem(
                 bucket: DateTime.utc(2026, 12, 5),
@@ -89,6 +95,9 @@ class _FakePublicMetricsRepo implements PublicMetricsRepository {
     DateTime? to,
   }) async {
     fetchedGranularities.add(granularity);
+    if (fetchError != null) {
+      throw fetchError!;
+    }
     return PublicMetricsResponse(
       granularity: granularity,
       from: DateTime.utc(2026, 11, 6),
@@ -109,6 +118,9 @@ class _FakePublicMetricsRepo implements PublicMetricsRepository {
     DateTime? to,
   }) async {
     exportedCalls.add((format: format, granularity: granularity));
+    if (exportError != null) {
+      throw exportError!;
+    }
     return format == ExportFormat.csv
         ? 'bucket,category,event_count\n2026-12-06T00:00:00Z,interacao_tela,42\n'
         : '{"granularity":"${granularity.apiValue}","items":[]}';
@@ -402,6 +414,134 @@ void main() {
       expect(tester.takeException(), isNull);
       expect(find.text('Reconectando...'), findsOneWidget);
       expect(find.byType(LineChart), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'renders presenca_evento and questionario_vocacional from historical fallback when WebSocket is offline',
+    (tester) async {
+      tester.view.physicalSize = const Size(1280, 900);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final repo = _FakePublicMetricsRepo(
+        items: [
+          HistoricalMetricItem(
+            bucket: DateTime.utc(2026, 12, 6),
+            category: 'interacao_tela',
+            source: 'app_desktop',
+            screenName: '/projetos',
+            eventRefId: '',
+            quizProfile: '',
+            eventCount: 25,
+            visitorCountSum: 0,
+          ),
+          HistoricalMetricItem(
+            bucket: DateTime.utc(2026, 12, 6),
+            category: 'presenca_evento',
+            source: 'app_mobile',
+            screenName: '',
+            eventRefId: 'palestra-ia',
+            quizProfile: '',
+            eventCount: 15,
+            visitorCountSum: 0,
+          ),
+          HistoricalMetricItem(
+            bucket: DateTime.utc(2026, 12, 6),
+            category: 'questionario_vocacional',
+            source: 'app_web',
+            screenName: '',
+            eventRefId: '',
+            quizProfile: 'backend_dados',
+            eventCount: 18,
+            visitorCountSum: 0,
+          ),
+          HistoricalMetricItem(
+            bucket: DateTime.utc(2026, 12, 6),
+            category: 'questionario_vocacional',
+            source: 'app_web',
+            screenName: '',
+            eventRefId: '',
+            quizProfile: 'fullstack',
+            eventCount: 12,
+            visitorCountSum: 0,
+          ),
+        ],
+      );
+      final channels = <_TestWsChannel>[];
+
+      await tester.pumpWidget(
+        buildHarness(repo: repo, channels: channels, wsThrows: true),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('palestra-ia'), findsOneWidget);
+      expect(find.text('15 check-in(s)'), findsOneWidget);
+      expect(find.byType(PieChart), findsOneWidget);
+      expect(find.text('Backend & Dados (18 • 60.0%)'), findsOneWidget);
+      expect(find.text('Fullstack Multiplataforma (12 • 40.0%)'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'displays historical API error state and reloads data when retry button is tapped',
+    (tester) async {
+      tester.view.physicalSize = const Size(1280, 900);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final repo = _FakePublicMetricsRepo(
+        fetchError: const ServerException(message: 'Falha ao buscar métricas.'),
+      );
+      final channels = <_TestWsChannel>[];
+
+      await tester.pumpWidget(buildHarness(repo: repo, channels: channels));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Falha ao buscar métricas.'), findsOneWidget);
+      final retryButton = find.text('Tentar novamente');
+      expect(retryButton, findsOneWidget);
+      expect(find.byType(LineChart), findsNothing);
+
+      repo.fetchError = null;
+      await tester.ensureVisible(retryButton);
+      await tester.tap(retryButton);
+      await tester.pumpAndSettle();
+
+      expect(repo.fetchedGranularities, [
+        MetricsGranularity.day,
+        MetricsGranularity.day,
+      ]);
+      expect(find.text('Falha ao buscar métricas.'), findsNothing);
+      expect(find.byType(LineChart), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'shows error SnackBar when data export fails',
+    (tester) async {
+      tester.view.physicalSize = const Size(1280, 900);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final repo = _FakePublicMetricsRepo(
+        exportError: const ServerException(message: 'Falha na exportação.'),
+      );
+      final channels = <_TestWsChannel>[];
+
+      await tester.pumpWidget(buildHarness(repo: repo, channels: channels));
+      await tester.pumpAndSettle();
+
+      final csvBtn = find.byKey(const Key('public_export_csv_button'));
+      await tester.ensureVisible(csvBtn);
+      await tester.tap(csvBtn);
+      await tester.pumpAndSettle();
+
+      expect(find.byType(SnackBar), findsOneWidget);
+      expect(find.text('Falha na exportação.'), findsOneWidget);
     },
   );
 }
