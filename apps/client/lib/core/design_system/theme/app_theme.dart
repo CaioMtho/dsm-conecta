@@ -118,6 +118,34 @@ abstract final class AppTheme {
           tapTargetSize: MaterialTapTargetSize.padded,
         ),
       ),
+      segmentedButtonTheme: SegmentedButtonThemeData(
+        style: ButtonStyle(
+          mouseCursor: pointerCursor,
+          textStyle: WidgetStatePropertyAll(textTheme.labelMedium),
+          side: WidgetStateProperty.resolveWith((states) {
+            if (states.contains(WidgetState.focused)) {
+              return BorderSide(color: customColors.focusRing, width: 2);
+            }
+            if (states.contains(WidgetState.selected)) {
+              return BorderSide(color: colorScheme.primary, width: 1.5);
+            }
+            return BorderSide(color: colorScheme.outline);
+          }),
+          backgroundColor: WidgetStateProperty.resolveWith((states) {
+            if (states.contains(WidgetState.selected)) {
+              return colorScheme.primaryContainer;
+            }
+            return colorScheme.surfaceContainerLowest;
+          }),
+          foregroundColor: WidgetStateProperty.resolveWith((states) {
+            if (states.contains(WidgetState.selected)) {
+              return colorScheme.onPrimaryContainer;
+            }
+            return colorScheme.onSurface;
+          }),
+          tapTargetSize: MaterialTapTargetSize.padded,
+        ),
+      ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
         fillColor: WidgetStateColor.resolveWith((states) {

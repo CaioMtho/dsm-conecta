@@ -41,8 +41,16 @@ class DsChip extends StatelessWidget {
     });
 
     final shape = RoundedRectangleBorder(borderRadius: AppRadius.borderFull);
-    final labelWidget = Text(label, softWrap: true);
-    final avatar = icon != null
+    final rawLabel = Text(label, softWrap: true);
+    final isInteractive = onSelected != null || onPressed != null;
+    final Widget labelWidget = isInteractive && semanticLabel != null
+        ? Semantics(
+            label: semanticLabel,
+            child: ExcludeSemantics(child: rawLabel),
+          )
+        : rawLabel;
+
+    final Widget? rawAvatar = icon != null
         ? Icon(
             icon,
             size: 16,
@@ -51,10 +59,12 @@ class DsChip extends StatelessWidget {
                 : colorScheme.onSurfaceVariant,
           )
         : null;
+    final Widget? avatar = rawAvatar != null && isInteractive && semanticLabel != null
+        ? ExcludeSemantics(child: rawAvatar)
+        : rawAvatar;
 
-    Widget chip;
     if (onSelected != null) {
-      chip = MouseRegion(
+      return MouseRegion(
         cursor: SystemMouseCursors.click,
         child: FilterChip(
           avatar: avatar,
@@ -67,8 +77,10 @@ class DsChip extends StatelessWidget {
           materialTapTargetSize: MaterialTapTargetSize.padded,
         ),
       );
-    } else if (onPressed != null) {
-      chip = MouseRegion(
+    }
+
+    if (onPressed != null) {
+      return MouseRegion(
         cursor: SystemMouseCursors.click,
         child: ActionChip(
           avatar: avatar,
@@ -79,21 +91,19 @@ class DsChip extends StatelessWidget {
           materialTapTargetSize: MaterialTapTargetSize.padded,
         ),
       );
-    } else {
-      chip = Chip(
-        avatar: avatar,
-        label: labelWidget,
-        shape: shape,
-        side: BorderSide(color: colorScheme.outlineVariant),
-        materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-      );
     }
+
+    final chip = Chip(
+      avatar: avatar,
+      label: labelWidget,
+      shape: shape,
+      side: BorderSide(color: colorScheme.outlineVariant),
+      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+    );
 
     if (semanticLabel != null) {
       return Semantics(
         label: semanticLabel,
-        selected: onSelected != null ? selected : null,
-        button: onSelected != null || onPressed != null,
         excludeSemantics: true,
         child: chip,
       );

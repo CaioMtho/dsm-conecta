@@ -19,6 +19,7 @@ void main() {
       expect(theme.filledButtonTheme.style, isNotNull);
       expect(theme.outlinedButtonTheme.style, isNotNull);
       expect(theme.textButtonTheme.style, isNotNull);
+      expect(theme.segmentedButtonTheme.style, isNotNull);
     });
 
     test('dark theme configures Material 3, dark palette and AppCustomColors', () {

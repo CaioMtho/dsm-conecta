@@ -1,8 +1,10 @@
 import 'package:client/core/design_system/components/ds_button.dart';
 import 'package:client/core/design_system/theme/app_custom_colors.dart';
 import 'package:client/core/design_system/theme/app_theme.dart';
+import 'package:client/core/design_system/tokens/app_colors.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -83,7 +85,7 @@ void main() {
       expect(cursor, SystemMouseCursors.forbidden);
     });
 
-    testWidgets('isLoading blocks onPressed and renders loading indicator', (
+    testWidgets('isLoading blocks onPressed, preserves high-contrast spinner and exposes loading semantics', (
       tester,
     ) async {
       var tapped = false;
@@ -98,7 +100,15 @@ void main() {
         ),
       );
 
-      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+      final indicator = tester.widget<CircularProgressIndicator>(
+        find.byType(CircularProgressIndicator),
+      );
+      expect(indicator.semanticsLabel, 'Carregando');
+
+      final button = tester.widget<FilledButton>(find.byType(FilledButton));
+      final bg = button.style?.backgroundColor?.resolve({WidgetState.disabled});
+      expect(bg, AppColors.lightPrimary);
+
       await tester.tap(find.byType(DsButton));
       await tester.pump();
       expect(tapped, isFalse);
@@ -161,7 +171,7 @@ void main() {
       expect(decoration.border?.top.width, 2.0);
     });
 
-    testWidgets('exposes semantic button label for screen readers', (
+    testWidgets('exposes semantic button label and tap action for screen readers', (
       tester,
     ) async {
       final handle = tester.ensureSemantics();
@@ -176,13 +186,30 @@ void main() {
           ),
         );
 
-        expect(
+        final node = tester.getSemantics(
           find.bySemanticsLabel('Enviar dúvida para coordenação'),
-          findsOneWidget,
         );
+        expect(node.getSemanticsData().hasAction(SemanticsAction.tap), isTrue);
       } finally {
         handle.dispose();
       }
+    });
+
+    testWidgets('isDestructive applies error foreground color', (tester) async {
+      await tester.pumpWidget(
+        wrap(
+          DsButton(
+            label: 'Recusar',
+            variant: DsButtonVariant.text,
+            isDestructive: true,
+            onPressed: () {},
+          ),
+        ),
+      );
+
+      final button = tester.widget<TextButton>(find.byType(TextButton));
+      final fg = button.style?.foregroundColor?.resolve(<WidgetState>{});
+      expect(fg, AppColors.lightError);
     });
   });
 }

@@ -114,30 +114,70 @@ class SettingsScreen extends ConsumerWidget {
                   ],
                 ),
                 const SizedBox(height: AppSpacing.sm),
-                SegmentedButton<ThemeMode>(
-                  key: const Key('theme_mode_selector'),
-                  segments: const [
-                    ButtonSegment<ThemeMode>(
-                      value: ThemeMode.system,
-                      label: Text('Sistema'),
-                      icon: Icon(Icons.settings_brightness),
-                    ),
-                    ButtonSegment<ThemeMode>(
-                      value: ThemeMode.light,
-                      label: Text('Claro'),
-                      icon: Icon(Icons.light_mode),
-                    ),
-                    ButtonSegment<ThemeMode>(
-                      value: ThemeMode.dark,
-                      label: Text('Escuro'),
-                      icon: Icon(Icons.dark_mode),
-                    ),
-                  ],
-                  selected: {themeMode},
-                  onSelectionChanged: (selection) {
-                    ref
-                        .read(themeModeProvider.notifier)
-                        .setThemeMode(selection.first);
+                LayoutBuilder(
+                  builder: (context, constraints) {
+                    final scaledBody = MediaQuery.textScalerOf(context).scale(14);
+                    final useCompactChips =
+                        constraints.maxWidth < 320 || scaledBody > 18;
+                    if (useCompactChips) {
+                      return Wrap(
+                        key: const Key('theme_mode_selector'),
+                        spacing: AppSpacing.sm,
+                        runSpacing: AppSpacing.sm,
+                        children: [
+                          DsChip(
+                            label: 'Sistema',
+                            icon: Icons.settings_brightness,
+                            selected: themeMode == ThemeMode.system,
+                            onSelected: (_) => ref
+                                .read(themeModeProvider.notifier)
+                                .setThemeMode(ThemeMode.system),
+                          ),
+                          DsChip(
+                            label: 'Claro',
+                            icon: Icons.light_mode,
+                            selected: themeMode == ThemeMode.light,
+                            onSelected: (_) => ref
+                                .read(themeModeProvider.notifier)
+                                .setThemeMode(ThemeMode.light),
+                          ),
+                          DsChip(
+                            label: 'Escuro',
+                            icon: Icons.dark_mode,
+                            selected: themeMode == ThemeMode.dark,
+                            onSelected: (_) => ref
+                                .read(themeModeProvider.notifier)
+                                .setThemeMode(ThemeMode.dark),
+                          ),
+                        ],
+                      );
+                    }
+                    return SegmentedButton<ThemeMode>(
+                      key: const Key('theme_mode_selector'),
+                      segments: const [
+                        ButtonSegment<ThemeMode>(
+                          value: ThemeMode.system,
+                          label: Text('Sistema'),
+                          icon: Icon(Icons.settings_brightness),
+                        ),
+                        ButtonSegment<ThemeMode>(
+                          value: ThemeMode.light,
+                          label: Text('Claro'),
+                          icon: Icon(Icons.light_mode),
+                        ),
+                        ButtonSegment<ThemeMode>(
+                          value: ThemeMode.dark,
+                          label: Text('Escuro'),
+                          icon: Icon(Icons.dark_mode),
+                        ),
+                      ],
+                      selected: {themeMode},
+                      onSelectionChanged: (selection) {
+                        ref
+                            .read(themeModeProvider.notifier)
+                            .setThemeMode(selection.first);
+                      },
+                    );
                   },
                 ),
               ],

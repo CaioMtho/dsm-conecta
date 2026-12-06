@@ -105,16 +105,18 @@ class _ConsentDialogState extends ConsumerState<ConsentDialog> {
           ),
         ),
         actions: [
-          TextButton(
+          DsButton(
             key: const Key('btn_recusar'),
-            style: TextButton.styleFrom(foregroundColor: colorScheme.error),
+            label: 'Recusar',
+            variant: DsButtonVariant.text,
+            size: DsButtonSize.small,
+            isDestructive: true,
             onPressed: () async {
               await ref.read(privacyNotifierProvider.notifier).reject();
               if (context.mounted && Navigator.of(context).canPop()) {
                 Navigator.of(context).pop();
               }
             },
-            child: const Text('Recusar'),
           ),
           if (_isCustomizing)
             DsButton(

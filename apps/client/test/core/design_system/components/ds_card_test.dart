@@ -4,6 +4,7 @@ import 'package:client/core/design_system/theme/app_theme.dart';
 import 'package:client/core/design_system/tokens/app_elevation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -80,7 +81,13 @@ void main() {
           ),
         );
 
-        expect(find.bySemanticsLabel('Abrir detalhes do curso'), findsOneWidget);
+        final cardSemantics = tester.getSemantics(
+          find.bySemanticsLabel('Abrir detalhes do curso'),
+        );
+        expect(
+          cardSemantics.getSemanticsData().hasAction(SemanticsAction.tap),
+          isTrue,
+        );
 
         Material cardMaterial() => tester.widget<Material>(
               find.descendant(

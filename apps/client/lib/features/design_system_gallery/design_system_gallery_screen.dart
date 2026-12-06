@@ -70,7 +70,9 @@ class _DesignSystemGalleryScreenState
             tooltip: isDark ? 'Alternar para tema claro' : 'Alternar para tema escuro',
             icon: Icon(isDark ? Icons.light_mode : Icons.dark_mode),
             onPressed: () {
-              ref.read(themeModeProvider.notifier).toggleLightDark();
+              ref
+                  .read(themeModeProvider.notifier)
+                  .setThemeMode(isDark ? ThemeMode.light : ThemeMode.dark);
             },
           ),
         ],

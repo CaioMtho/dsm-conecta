@@ -5,6 +5,7 @@ import 'package:client/core/design_system/theme/app_theme.dart';
 import 'package:client/core/design_system/tokens/app_colors.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -169,6 +170,31 @@ void main() {
       );
 
       expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('interactive DsChip with semanticLabel preserves SemanticsAction.tap', (
+      tester,
+    ) async {
+      final handle = tester.ensureSemantics();
+      try {
+        await tester.pumpWidget(
+          wrap(
+            DsChip(
+              label: 'Flutter',
+              semanticLabel: 'Filtrar projetos por Flutter',
+              selected: false,
+              onSelected: (_) {},
+            ),
+          ),
+        );
+
+        final node = tester.getSemantics(
+          find.bySemanticsLabel('Filtrar projetos por Flutter'),
+        );
+        expect(node.getSemanticsData().hasAction(SemanticsAction.tap), isTrue);
+      } finally {
+        handle.dispose();
+      }
     });
   });
 }

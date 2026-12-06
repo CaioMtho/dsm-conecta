@@ -152,6 +152,12 @@ class _DsCardState extends State<DsCard> {
     }
 
     if (isInteractive) {
+      final Widget inkChild = widget.semanticLabel != null
+          ? Semantics(
+              label: widget.semanticLabel,
+              child: ExcludeSemantics(child: content),
+            )
+          : content;
       content = InkWell(
         onTap: widget.onTap,
         borderRadius: AppRadius.borderMd,
@@ -168,7 +174,7 @@ class _DsCardState extends State<DsCard> {
         },
         hoverColor: colorScheme.primary.withValues(alpha: 0.04),
         focusColor: customColors.focusRing.withValues(alpha: 0.12),
-        child: content,
+        child: inkChild,
       );
     }
 
@@ -188,8 +194,6 @@ class _DsCardState extends State<DsCard> {
     if (isInteractive) {
       return Semantics(
         button: true,
-        label: widget.semanticLabel,
-        excludeSemantics: widget.semanticLabel != null,
         child: surface,
       );
     }

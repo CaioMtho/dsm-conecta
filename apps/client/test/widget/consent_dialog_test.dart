@@ -1,3 +1,4 @@
+import 'package:client/core/design_system/design_system.dart';
 import 'package:client/core/privacy/consent_state.dart';
 import 'package:client/core/privacy/privacy_notifier.dart';
 import 'package:client/core/privacy/privacy_storage.dart';
@@ -36,6 +37,12 @@ void main() {
       expect(find.text('Aceitar Todos'), findsOneWidget);
       expect(find.text('Recusar'), findsOneWidget);
       expect(find.text('Personalizar'), findsOneWidget);
+      expect(
+        find.byWidgetPredicate(
+          (w) => w is DsButton && w.key == const Key('btn_recusar'),
+        ),
+        findsOneWidget,
+      );
     });
 
     testWidgets('clicking Aceitar Todos accepts all permissions', (tester) async {

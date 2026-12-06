@@ -19,6 +19,7 @@ class DsButton extends StatefulWidget {
   final IconData? icon;
   final bool isLoading;
   final bool isExpanded;
+  final bool isDestructive;
   final WidgetStatesController? statesController;
   final String? semanticLabel;
 
@@ -31,6 +32,7 @@ class DsButton extends StatefulWidget {
     this.icon,
     this.isLoading = false,
     this.isExpanded = false,
+    this.isDestructive = false,
     this.statesController,
     this.semanticLabel,
   });
@@ -129,8 +131,14 @@ class _DsButtonState extends State<DsButton> {
     final colorScheme = theme.colorScheme;
     final customColors = context.customColors;
     final effectiveOnPressed = widget.isLoading ? null : widget.onPressed;
+    final accent = widget.isDestructive ? colorScheme.error : colorScheme.primary;
+    final onAccent =
+        widget.isDestructive ? colorScheme.onError : colorScheme.onPrimary;
 
     final cursor = WidgetStateProperty.resolveWith<MouseCursor>((states) {
+      if (widget.isLoading) {
+        return SystemMouseCursors.progress;
+      }
       if (states.contains(WidgetState.disabled)) {
         return SystemMouseCursors.forbidden;
       }
@@ -149,22 +157,48 @@ class _DsButtonState extends State<DsButton> {
       tapTargetSize: MaterialTapTargetSize.padded,
     );
 
-    final content = _buildContent(colorScheme);
+    final rawContent = _buildContent(colorScheme);
+    final Widget content = widget.semanticLabel != null
+        ? Semantics(
+            label: widget.isLoading
+                ? '${widget.semanticLabel}, carregando'
+                : widget.semanticLabel,
+            child: ExcludeSemantics(child: rawContent),
+          )
+        : rawContent;
 
     final Widget button = switch (widget.variant) {
       DsButtonVariant.primary => FilledButton(
           onPressed: effectiveOnPressed,
           statesController: _controller,
           style: baseStyle.copyWith(
+            backgroundColor: WidgetStateProperty.resolveWith((states) {
+              if (widget.isLoading) {
+                return accent;
+              }
+              if (states.contains(WidgetState.disabled)) {
+                return colorScheme.onSurface.withValues(alpha: 0.12);
+              }
+              return accent;
+            }),
+            foregroundColor: WidgetStateProperty.resolveWith((states) {
+              if (widget.isLoading) {
+                return onAccent;
+              }
+              if (states.contains(WidgetState.disabled)) {
+                return colorScheme.onSurface.withValues(alpha: 0.38);
+              }
+              return onAccent;
+            }),
             overlayColor: WidgetStateProperty.resolveWith((states) {
               if (states.contains(WidgetState.pressed)) {
-                return colorScheme.onPrimary.withValues(alpha: 0.16);
+                return onAccent.withValues(alpha: 0.16);
               }
               if (states.contains(WidgetState.hovered)) {
-                return colorScheme.onPrimary.withValues(alpha: 0.10);
+                return onAccent.withValues(alpha: 0.10);
               }
               if (states.contains(WidgetState.focused)) {
-                return colorScheme.onPrimary.withValues(alpha: 0.12);
+                return onAccent.withValues(alpha: 0.12);
               }
               return null;
             }),
@@ -176,23 +210,40 @@ class _DsButtonState extends State<DsButton> {
           statesController: _controller,
           style: baseStyle.copyWith(
             backgroundColor: WidgetStateProperty.resolveWith((states) {
+              if (widget.isLoading) {
+                return widget.isDestructive
+                    ? colorScheme.errorContainer
+                    : colorScheme.secondaryContainer;
+              }
               if (states.contains(WidgetState.disabled)) {
                 return colorScheme.onSurface.withValues(alpha: 0.12);
               }
-              return colorScheme.secondaryContainer;
+              return widget.isDestructive
+                  ? colorScheme.errorContainer
+                  : colorScheme.secondaryContainer;
             }),
             foregroundColor: WidgetStateProperty.resolveWith((states) {
+              if (widget.isLoading) {
+                return widget.isDestructive
+                    ? colorScheme.onErrorContainer
+                    : colorScheme.onSecondaryContainer;
+              }
               if (states.contains(WidgetState.disabled)) {
                 return colorScheme.onSurface.withValues(alpha: 0.38);
               }
-              return colorScheme.onSecondaryContainer;
+              return widget.isDestructive
+                  ? colorScheme.onErrorContainer
+                  : colorScheme.onSecondaryContainer;
             }),
             overlayColor: WidgetStateProperty.resolveWith((states) {
+              final fg = widget.isDestructive
+                  ? colorScheme.onErrorContainer
+                  : colorScheme.onSecondaryContainer;
               if (states.contains(WidgetState.pressed)) {
-                return colorScheme.onSecondaryContainer.withValues(alpha: 0.14);
+                return fg.withValues(alpha: 0.14);
               }
               if (states.contains(WidgetState.hovered)) {
-                return colorScheme.onSecondaryContainer.withValues(alpha: 0.08);
+                return fg.withValues(alpha: 0.08);
               }
               return null;
             }),
@@ -203,12 +254,35 @@ class _DsButtonState extends State<DsButton> {
           onPressed: effectiveOnPressed,
           statesController: _controller,
           style: baseStyle.copyWith(
+            foregroundColor: WidgetStateProperty.resolveWith((states) {
+              if (widget.isLoading) {
+                return accent;
+              }
+              if (states.contains(WidgetState.disabled)) {
+                return colorScheme.onSurface.withValues(alpha: 0.38);
+              }
+              return accent;
+            }),
+            side: widget.isDestructive
+                ? WidgetStateProperty.resolveWith((states) {
+                    if (states.contains(WidgetState.disabled) &&
+                        !widget.isLoading) {
+                      return BorderSide(
+                        color: colorScheme.onSurface.withValues(alpha: 0.16),
+                      );
+                    }
+                    if (states.contains(WidgetState.focused)) {
+                      return BorderSide(color: customColors.focusRing, width: 2);
+                    }
+                    return BorderSide(color: colorScheme.error);
+                  })
+                : null,
             overlayColor: WidgetStateProperty.resolveWith((states) {
               if (states.contains(WidgetState.pressed)) {
-                return colorScheme.primary.withValues(alpha: 0.14);
+                return accent.withValues(alpha: 0.14);
               }
               if (states.contains(WidgetState.hovered)) {
-                return colorScheme.primary.withValues(alpha: 0.08);
+                return accent.withValues(alpha: 0.08);
               }
               return null;
             }),
@@ -219,12 +293,21 @@ class _DsButtonState extends State<DsButton> {
           onPressed: effectiveOnPressed,
           statesController: _controller,
           style: baseStyle.copyWith(
+            foregroundColor: WidgetStateProperty.resolveWith((states) {
+              if (widget.isLoading) {
+                return accent;
+              }
+              if (states.contains(WidgetState.disabled)) {
+                return colorScheme.onSurface.withValues(alpha: 0.38);
+              }
+              return accent;
+            }),
             overlayColor: WidgetStateProperty.resolveWith((states) {
               if (states.contains(WidgetState.pressed)) {
-                return colorScheme.primary.withValues(alpha: 0.14);
+                return accent.withValues(alpha: 0.14);
               }
               if (states.contains(WidgetState.hovered)) {
-                return colorScheme.primary.withValues(alpha: 0.08);
+                return accent.withValues(alpha: 0.08);
               }
               return null;
             }),
@@ -233,7 +316,7 @@ class _DsButtonState extends State<DsButton> {
         ),
     };
 
-    final decorated = DecoratedBox(
+    return DecoratedBox(
       key: DsButton.focusRingKey,
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(AppRadius.md + 4),
@@ -249,25 +332,17 @@ class _DsButtonState extends State<DsButton> {
             : button,
       ),
     );
-
-    if (widget.semanticLabel != null) {
-      return Semantics(
-        button: true,
-        enabled: effectiveOnPressed != null,
-        label: widget.semanticLabel,
-        excludeSemantics: true,
-        child: decorated,
-      );
-    }
-
-    return decorated;
   }
 
   Widget _buildContent(ColorScheme colorScheme) {
     final indicatorColor = switch (widget.variant) {
-      DsButtonVariant.primary => colorScheme.onPrimary,
-      DsButtonVariant.secondary => colorScheme.onSecondaryContainer,
-      DsButtonVariant.outlined || DsButtonVariant.text => colorScheme.primary,
+      DsButtonVariant.primary =>
+        widget.isDestructive ? colorScheme.onError : colorScheme.onPrimary,
+      DsButtonVariant.secondary => widget.isDestructive
+          ? colorScheme.onErrorContainer
+          : colorScheme.onSecondaryContainer,
+      DsButtonVariant.outlined || DsButtonVariant.text =>
+        widget.isDestructive ? colorScheme.error : colorScheme.primary,
     };
 
     return Row(
@@ -280,6 +355,7 @@ class _DsButtonState extends State<DsButton> {
             height: _iconSize,
             child: CircularProgressIndicator(
               strokeWidth: 2,
+              semanticsLabel: 'Carregando',
               valueColor: AlwaysStoppedAnimation<Color>(indicatorColor),
             ),
           ),

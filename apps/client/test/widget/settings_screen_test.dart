@@ -206,5 +206,33 @@ void main() {
       expect(container.read(themeModeProvider), ThemeMode.dark);
       expect(prefs.getString(ThemeModeNotifier.storageKey), 'dark');
     });
+
+    testWidgets('renders cleanly at 320px width with TextScaler 2.0 using responsive theme chips', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(320, 800);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [sharedPreferencesProvider.overrideWithValue(prefs)],
+          child: MaterialApp(
+            theme: AppTheme.light(),
+            home: const MediaQuery(
+              data: MediaQueryData(
+                size: Size(320, 800),
+                textScaler: TextScaler.linear(2.0),
+              ),
+              child: SettingsScreen(),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byType(DsChip), findsNWidgets(3));
+      expect(tester.takeException(), isNull);
+    });
   });
 }

@@ -94,5 +94,25 @@ void main() {
 
       expect(tester.takeException(), isNull);
     });
+
+    testWidgets('toggles directly to light mode on first tap when system brightness is dark', (
+      tester,
+    ) async {
+      tester.platformDispatcher.platformBrightnessTestValue = Brightness.dark;
+      addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
+
+      await tester.pumpWidget(buildApp());
+      await tester.pump(const Duration(milliseconds: 300));
+
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(DesignSystemGalleryScreen)),
+      );
+      expect(container.read(themeModeProvider), ThemeMode.system);
+
+      await tester.tap(find.byKey(DesignSystemGalleryScreen.themeToggleKey));
+      await tester.pump(const Duration(milliseconds: 300));
+
+      expect(container.read(themeModeProvider), ThemeMode.light);
+    });
   });
 }
