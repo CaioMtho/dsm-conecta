@@ -148,5 +148,93 @@ void main() {
       await tester.pumpAndSettle();
       expect(sharedText, contains('DSM Conecta'));
     });
+
+    testWidgets('deduplicates technology chips case-insensitively and loads next page via Carregar mais', (tester) async {
+      final repo = _PaginatedProjectsRepository();
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            publicContentRepositoryProvider.overrideWithValue(repo),
+          ],
+          child: MaterialApp(
+            theme: AppTheme.dark(),
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(context).copyWith(
+                textScaler: const TextScaler.linear(2.0),
+              ),
+              child: child!,
+            ),
+            home: const Scaffold(body: ProjectsScreen()),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.widgetWithText(FilterChip, 'Flutter'), findsOneWidget);
+      expect(find.widgetWithText(FilterChip, 'flutter'), findsNothing);
+      expect(find.text('Projeto Página 1'), findsOneWidget);
+      expect(find.text('Projeto Página 2'), findsNothing);
+
+      final loadMore = find.text('Carregar mais');
+      expect(loadMore, findsOneWidget);
+      await tester.ensureVisible(loadMore);
+      await tester.tap(loadMore);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Projeto Página 2'), findsOneWidget);
+      expect(find.text('Carregar mais'), findsNothing);
+    });
   });
+}
+
+class _PaginatedProjectsRepository extends Fake
+    implements PublicContentRepository {
+  @override
+  Future<CachedResult<PaginatedResult<ProjectItem>>> listProjects({
+    String? technology,
+    int limit = 20,
+    int offset = 0,
+  }) async {
+    final pageItems = offset == 0
+        ? const [
+            ProjectItem(
+              id: 'p1',
+              title: 'Projeto Página 1',
+              summary: 'Primeiro projeto.',
+              description: 'Detalhes 1.',
+              technologies: ['Flutter'],
+              authors: ['Alice'],
+            ),
+            ProjectItem(
+              id: 'p1b',
+              title: 'Projeto Casing',
+              summary: 'Segundo projeto.',
+              description: 'Detalhes 1b.',
+              technologies: ['flutter'],
+              authors: ['Bob'],
+            ),
+          ]
+        : const [
+            ProjectItem(
+              id: 'p2',
+              title: 'Projeto Página 2',
+              summary: 'Projeto da segunda página.',
+              description: 'Detalhes 2.',
+              technologies: ['FastAPI'],
+              authors: ['Carol'],
+            ),
+          ];
+
+    return CachedResult(
+      data: PaginatedResult(
+        items: pageItems,
+        total: 3,
+        limit: limit,
+        offset: offset,
+      ),
+      isFromCache: false,
+      cachedAt: DateTime.utc(2026, 12, 6, 16, 0),
+    );
+  }
 }

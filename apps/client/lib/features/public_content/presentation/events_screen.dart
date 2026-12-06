@@ -7,6 +7,8 @@ import 'package:go_router/go_router.dart';
 import '../../../core/cache/offline_mode_banner.dart';
 import '../../../core/design_system/design_system.dart';
 import '../../../core/navigation/app_routes.dart';
+import '../data/public_content_models.dart';
+import '../data/public_content_repository.dart';
 import 'public_content_providers.dart';
 import 'widgets/public_content_states.dart';
 
@@ -50,13 +52,61 @@ class EventsScreen extends ConsumerStatefulWidget {
 class _EventsScreenState extends ConsumerState<EventsScreen> {
   bool _upcomingOnly = false;
   String? _selectedEventType;
+  final List<EventItem> _extraItems = [];
+  bool _isLoadingMore = false;
+  int? _latestTotal;
 
   EventsQuery get _query =>
       (upcoming: _upcomingOnly, eventType: _selectedEventType);
 
+  void _updateFilters({bool? upcomingOnly, String? eventType, bool clearType = false}) {
+    setState(() {
+      if (upcomingOnly != null) _upcomingOnly = upcomingOnly;
+      if (clearType) {
+        _selectedEventType = null;
+      } else if (eventType != null) {
+        _selectedEventType = eventType;
+      }
+      _extraItems.clear();
+      _latestTotal = null;
+    });
+  }
+
   Future<void> _refresh() async {
+    setState(() {
+      _extraItems.clear();
+      _latestTotal = null;
+    });
     ref.invalidate(eventsProvider(_query));
-    await ref.read(eventsProvider(_query).future);
+    try {
+      await ref.read(eventsProvider(_query).future);
+    } catch (_) {}
+  }
+
+  Future<void> _loadMore(int currentCount) async {
+    if (_isLoadingMore) return;
+    setState(() => _isLoadingMore = true);
+    try {
+      final page = await ref.read(publicContentRepositoryProvider).listEvents(
+            upcoming: _upcomingOnly,
+            eventType: _selectedEventType,
+            offset: currentCount,
+          );
+      if (!mounted) return;
+      setState(() {
+        _extraItems.addAll(page.data.items);
+        _latestTotal = page.data.total;
+        _isLoadingMore = false;
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() => _isLoadingMore = false);
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(content: Text(friendlyPublicErrorMessage(error))),
+        );
+    }
   }
 
   @override
@@ -88,19 +138,22 @@ class _EventsScreenState extends ConsumerState<EventsScreen> {
                 label: 'Somente futuros',
                 icon: Icons.upcoming_outlined,
                 selected: _upcomingOnly,
-                onSelected: (value) => setState(() => _upcomingOnly = value),
+                onSelected: (value) => _updateFilters(upcomingOnly: value),
               ),
               for (final filter in _eventTypeFilters)
                 DsChip(
                   label: filter.label,
                   selected: _selectedEventType == filter.value,
-                  onSelected: (_) =>
-                      setState(() => _selectedEventType = filter.value),
+                  onSelected: (_) => _updateFilters(
+                    eventType: filter.value,
+                    clearType: filter.value == null,
+                  ),
                 ),
             ],
           ),
           const SizedBox(height: AppSpacing.lg),
           asyncEvents.when(
+            skipLoadingOnRefresh: asyncEvents.hasValue,
             loading: () => const PublicLoadingView(
               message: 'Carregando agenda de eventos...',
             ),
@@ -109,13 +162,17 @@ class _EventsScreenState extends ConsumerState<EventsScreen> {
               onRetry: () => ref.invalidate(eventsProvider(_query)),
             ),
             data: (result) {
-              final events = result.data.items;
+              final events = [...result.data.items, ..._extraItems];
+              final total = _latestTotal ?? result.data.total;
+              final hasMore = events.length < total;
+
               return Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   if (result.isFromCache) ...[
                     OfflineModeBanner(
                       cachedAt: result.cachedAt,
+                      isRefreshing: asyncEvents.isRefreshing,
                       onRefresh: () => unawaited(_refresh()),
                     ),
                     const SizedBox(height: AppSpacing.md),
@@ -130,14 +187,14 @@ class _EventsScreenState extends ConsumerState<EventsScreen> {
                           ? DsButton(
                               label: 'Limpar filtros',
                               variant: DsButtonVariant.outlined,
-                              onPressed: () => setState(() {
-                                _upcomingOnly = false;
-                                _selectedEventType = null;
-                              }),
+                              onPressed: () => _updateFilters(
+                                upcomingOnly: false,
+                                clearType: true,
+                              ),
                             )
                           : null,
                     )
-                  else
+                  else ...[
                     for (final event in events) ...[
                       DsCard.institutional(
                         title: event.title,
@@ -181,6 +238,19 @@ class _EventsScreenState extends ConsumerState<EventsScreen> {
                       ),
                       const SizedBox(height: AppSpacing.md),
                     ],
+                    if (hasMore) ...[
+                      const SizedBox(height: AppSpacing.sm),
+                      Center(
+                        child: DsButton(
+                          label: 'Carregar mais',
+                          icon: Icons.expand_more,
+                          variant: DsButtonVariant.outlined,
+                          isLoading: _isLoadingMore,
+                          onPressed: () => unawaited(_loadMore(events.length)),
+                        ),
+                      ),
+                    ],
+                  ],
                 ],
               );
             },

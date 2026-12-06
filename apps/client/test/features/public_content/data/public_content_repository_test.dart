@@ -267,10 +267,10 @@ void main() {
       expect(parsedProject.authors, isEmpty);
       expect(parsedProject.repositoryUrl, isNull);
 
-      final rawTestimonial = <String, dynamic>{
+      final rawTestimonial = <dynamic, dynamic>{
         'id': 't-null',
         'author_name': 'Carlos',
-        'author_role': 'aluno',
+        'author_role': 'estudante',
         'graduation_year': null,
         'quote': 'Ótimo curso.',
         'photo_url': '',
@@ -278,6 +278,24 @@ void main() {
       final parsedTestimonial = TestimonialItem.fromJson(rawTestimonial);
       expect(parsedTestimonial.graduationYear, isNull);
       expect(parsedTestimonial.photoUrl, isNull);
+
+      final parsedSubject = CurriculumSubject.fromJson(<dynamic, dynamic>{
+        'id': 'sub-dyn',
+        'code': 'DSM102',
+        'name': 'Engenharia de Software',
+        'semester': 1,
+        'workload_hours': 80,
+        'description': 'Processos ágeis.',
+      });
+      expect(parsedSubject.code, 'DSM102');
+
+      final parsedFaq = FaqItem.fromJson(<dynamic, dynamic>{
+        'id': 'faq-dyn',
+        'question': 'Tem estágio?',
+        'answer': 'Sim, a partir do 1º semestre.',
+        'display_order': 3,
+      });
+      expect(parsedFaq.displayOrder, 3);
 
       final rawEvent = <dynamic, dynamic>{
         'id': 'e-null',
@@ -294,6 +312,115 @@ void main() {
       expect(parsedEvent.latitude, isNull);
       expect(parsedEvent.longitude, isNull);
       expect(parsedEvent.endsAt, isNull);
+    });
+
+    test('falls back to cached unfiltered lists for filters and details when offline', () async {
+      apiClient.getResponses['/api/v1/curriculum'] = {
+        'items': [
+          {
+            'id': 'sub-1',
+            'code': 'DSM101',
+            'name': 'Algoritmos',
+            'semester': 1,
+            'workload_hours': 80,
+            'description': 'Lógica.',
+          },
+          {
+            'id': 'sub-2',
+            'code': 'DSM201',
+            'name': 'Web II',
+            'semester': 2,
+            'workload_hours': 80,
+            'description': 'APIs.',
+          },
+        ],
+        'total': 2,
+        'limit': 100,
+        'offset': 0,
+      };
+      apiClient.getResponses['/api/v1/projects'] = {
+        'items': [
+          {
+            'id': 'proj-1',
+            'title': 'DSM Conecta',
+            'summary': 'App',
+            'description': 'Detalhes',
+            'technologies': ['Flutter'],
+            'authors': ['Equipe'],
+          },
+        ],
+        'total': 1,
+        'limit': 20,
+        'offset': 0,
+      };
+      apiClient.getResponses['/api/v1/testimonials'] = {
+        'items': [
+          {
+            'id': 't-1',
+            'author_name': 'Ana',
+            'author_role': 'egresso',
+            'quote': 'Ótimo!',
+          },
+        ],
+        'total': 1,
+        'limit': 20,
+        'offset': 0,
+      };
+      apiClient.getResponses['/api/v1/events'] = {
+        'items': [
+          {
+            'id': 'ev-1',
+            'title': 'Feira DSM',
+            'description': 'Exposição',
+            'event_type': 'feira',
+            'location_name': 'Fatec',
+            'starts_at': '2026-12-20T14:00:00Z',
+            'ends_at': '2026-12-20T18:00:00Z',
+          },
+        ],
+        'total': 1,
+        'limit': 20,
+        'offset': 0,
+      };
+
+      await repo.listCurriculum();
+      await repo.listProjects();
+      await repo.listTestimonials();
+      await repo.listEvents();
+
+      apiClient.getErrors['/api/v1/curriculum'] = const NetworkOfflineException();
+      apiClient.getErrors['/api/v1/projects'] = const NetworkOfflineException();
+      apiClient.getErrors['/api/v1/projects/proj-1'] =
+          const NetworkOfflineException();
+      apiClient.getErrors['/api/v1/testimonials'] =
+          const NetworkOfflineException();
+      apiClient.getErrors['/api/v1/events'] = const NetworkOfflineException();
+      apiClient.getErrors['/api/v1/events/ev-1'] =
+          const NetworkOfflineException();
+
+      final sem2 = await repo.listCurriculum(semester: 2);
+      expect(sem2.isFromCache, isTrue);
+      expect(sem2.data.items.single.code, 'DSM201');
+
+      final flutterProjects = await repo.listProjects(technology: 'flutter');
+      expect(flutterProjects.isFromCache, isTrue);
+      expect(flutterProjects.data.items.single.id, 'proj-1');
+
+      final projDetail = await repo.getProjectDetail('proj-1');
+      expect(projDetail.isFromCache, isTrue);
+      expect(projDetail.data.title, 'DSM Conecta');
+
+      final egressos = await repo.listTestimonials(authorRole: 'egresso');
+      expect(egressos.isFromCache, isTrue);
+      expect(egressos.data.items.single.authorName, 'Ana');
+
+      final feiraEvents = await repo.listEvents(eventType: 'feira');
+      expect(feiraEvents.isFromCache, isTrue);
+      expect(feiraEvents.data.items.single.id, 'ev-1');
+
+      final evDetail = await repo.getEventDetail('ev-1');
+      expect(evDetail.isFromCache, isTrue);
+      expect(evDetail.data.title, 'Feira DSM');
     });
   });
 

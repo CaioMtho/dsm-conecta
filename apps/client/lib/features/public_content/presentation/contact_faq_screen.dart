@@ -48,12 +48,17 @@ class _ContactFaqScreenState extends ConsumerState<ContactFaqScreen> {
 
   Future<void> _refresh() async {
     ref.invalidate(faqsProvider);
-    await ref.read(faqsProvider.future);
+    try {
+      await ref.read(faqsProvider.future);
+    } catch (_) {}
   }
 
   Future<void> _submit() async {
     final formState = _formKey.currentState;
     if (formState == null || !formState.validate()) {
+      if (_receipt != null) {
+        setState(() => _receipt = null);
+      }
       return;
     }
 
@@ -142,6 +147,7 @@ class _ContactFaqScreenState extends ConsumerState<ContactFaqScreen> {
           ),
           const SizedBox(height: AppSpacing.md),
           asyncFaqs.when(
+            skipLoadingOnRefresh: asyncFaqs.hasValue,
             loading: () => const PublicLoadingView(
               message: 'Carregando perguntas frequentes...',
             ),
@@ -170,6 +176,7 @@ class _ContactFaqScreenState extends ConsumerState<ContactFaqScreen> {
                   if (result.isFromCache) ...[
                     OfflineModeBanner(
                       cachedAt: result.cachedAt,
+                      isRefreshing: asyncFaqs.isRefreshing,
                       onRefresh: () => unawaited(_refresh()),
                     ),
                     const SizedBox(height: AppSpacing.md),
@@ -179,14 +186,26 @@ class _ContactFaqScreenState extends ConsumerState<ContactFaqScreen> {
                       title: 'Nenhuma pergunta encontrada',
                       message: _searchQuery.isEmpty
                           ? 'Ainda não há perguntas frequentes publicadas.'
-                          : 'Nenhuma pergunta corresponde à busca "$_searchQuery".',
+                          : 'Nenhuma pergunta corresponde à busca "${_searchController.text.trim()}".',
                       icon: Icons.help_outline,
+                      action: _searchQuery.isNotEmpty
+                          ? DsButton(
+                              label: 'Limpar busca',
+                              variant: DsButtonVariant.outlined,
+                              onPressed: () {
+                                _searchController.clear();
+                                setState(() => _searchQuery = '');
+                              },
+                            )
+                          : null,
                     )
                   else
                     for (final item in filtered) ...[
                       DsCard(
+                        key: ValueKey(item.id),
                         padding: EdgeInsets.zero,
                         child: ExpansionTile(
+                          key: PageStorageKey<String>(item.id),
                           title: Text(
                             item.question,
                             style: theme.textTheme.titleSmall,

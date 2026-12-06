@@ -187,5 +187,40 @@ void main() {
       expect(find.textContaining('Sem conexão'), findsOneWidget);
       expect(find.text(typedMessage), findsOneWidget);
     });
+
+    testWidgets('preserves FAQ ExpansionTile identity when search filter changes order', (tester) async {
+      final repo = _FakeContactRepository();
+      const gatekeeper = TelemetryGatekeeper(
+        consent: ConsentState(
+          status: ConsentStatus.rejected,
+          telemetryAccepted: false,
+          sensorsAccepted: false,
+        ),
+        sessionId: null,
+      );
+
+      await tester.pumpWidget(
+        _wrapScreen(repo: repo, gatekeeper: gatekeeper),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('O curso DSM é gratuito?'));
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Sim, por ser ofertado pela FATEC, o curso é 100% gratuito.'),
+        findsOneWidget,
+      );
+
+      await tester.enterText(
+        find.byKey(const Key('faq_search_field')),
+        'duração',
+      );
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text('O curso tem duração de 6 semestres (3 anos).'),
+        findsNothing,
+      );
+    });
   });
 }

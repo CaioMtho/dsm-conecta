@@ -7,6 +7,8 @@ import 'package:go_router/go_router.dart';
 import '../../../core/cache/offline_mode_banner.dart';
 import '../../../core/design_system/design_system.dart';
 import '../../../core/navigation/app_routes.dart';
+import '../data/public_content_models.dart';
+import '../data/public_content_repository.dart';
 import 'public_content_providers.dart';
 import 'widgets/public_content_states.dart';
 
@@ -19,11 +21,71 @@ class ProjectsScreen extends ConsumerStatefulWidget {
 
 class _ProjectsScreenState extends ConsumerState<ProjectsScreen> {
   String? _selectedTechnology;
-  final Set<String> _knownTechnologies = {};
+  final Map<String, String> _knownTechnologies = {};
+  final List<ProjectItem> _extraItems = [];
+  bool _isLoadingMore = false;
+  int? _latestTotal;
+
+  void _selectTechnology(String? technology) {
+    setState(() {
+      _selectedTechnology = technology;
+      _extraItems.clear();
+      _latestTotal = null;
+    });
+  }
 
   Future<void> _refresh() async {
+    setState(() {
+      _extraItems.clear();
+      _latestTotal = null;
+    });
     ref.invalidate(projectsProvider(_selectedTechnology));
-    await ref.read(projectsProvider(_selectedTechnology).future);
+    try {
+      await ref.read(projectsProvider(_selectedTechnology).future);
+    } catch (_) {}
+  }
+
+  Future<void> _loadMore(int currentCount) async {
+    if (_isLoadingMore) return;
+    setState(() => _isLoadingMore = true);
+    try {
+      final page = await ref
+          .read(publicContentRepositoryProvider)
+          .listProjects(
+            technology: _selectedTechnology,
+            offset: currentCount,
+          );
+      if (!mounted) return;
+      setState(() {
+        _extraItems.addAll(page.data.items);
+        _latestTotal = page.data.total;
+        _isLoadingMore = false;
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() => _isLoadingMore = false);
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(content: Text(friendlyPublicErrorMessage(error))),
+        );
+    }
+  }
+
+  List<String> _computeTechnologies(List<ProjectItem> loaded) {
+    if (_selectedTechnology == null) {
+      _knownTechnologies.clear();
+    }
+    for (final project in loaded) {
+      for (final rawTech in project.technologies) {
+        final trimmed = rawTech.trim();
+        if (trimmed.isEmpty) continue;
+        _knownTechnologies.putIfAbsent(trimmed.toLowerCase(), () => trimmed);
+      }
+    }
+    final list = _knownTechnologies.values.toList()
+      ..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
+    return list;
   }
 
   @override
@@ -31,13 +93,9 @@ class _ProjectsScreenState extends ConsumerState<ProjectsScreen> {
     final asyncProjects = ref.watch(projectsProvider(_selectedTechnology));
     final theme = Theme.of(context);
 
-    final loadedItems = asyncProjects.valueOrNull?.data.items;
-    if (loadedItems != null) {
-      for (final project in loadedItems) {
-        _knownTechnologies.addAll(project.technologies);
-      }
-    }
-    final technologies = _knownTechnologies.toList()..sort();
+    final firstPageItems = asyncProjects.valueOrNull?.data.items ?? const [];
+    final allLoaded = [...firstPageItems, ..._extraItems];
+    final technologies = _computeTechnologies(allLoaded);
 
     return PublicPageFrame(
       onRefresh: _refresh,
@@ -62,21 +120,21 @@ class _ProjectsScreenState extends ConsumerState<ProjectsScreen> {
                 DsChip(
                   label: 'Todas',
                   selected: _selectedTechnology == null,
-                  onSelected: (_) =>
-                      setState(() => _selectedTechnology = null),
+                  onSelected: (_) => _selectTechnology(null),
                 ),
                 for (final tech in technologies)
                   DsChip(
                     label: tech,
-                    selected: _selectedTechnology == tech,
-                    onSelected: (_) =>
-                        setState(() => _selectedTechnology = tech),
+                    selected: _selectedTechnology?.toLowerCase() ==
+                        tech.toLowerCase(),
+                    onSelected: (_) => _selectTechnology(tech),
                   ),
               ],
             ),
           ],
           const SizedBox(height: AppSpacing.lg),
           asyncProjects.when(
+            skipLoadingOnRefresh: asyncProjects.hasValue,
             loading: () => const PublicLoadingView(
               message: 'Carregando projetos dos estudantes...',
             ),
@@ -86,13 +144,17 @@ class _ProjectsScreenState extends ConsumerState<ProjectsScreen> {
                   ref.invalidate(projectsProvider(_selectedTechnology)),
             ),
             data: (result) {
-              final projects = result.data.items;
+              final projects = [...result.data.items, ..._extraItems];
+              final total = _latestTotal ?? result.data.total;
+              final hasMore = projects.length < total;
+
               return Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   if (result.isFromCache) ...[
                     OfflineModeBanner(
                       cachedAt: result.cachedAt,
+                      isRefreshing: asyncProjects.isRefreshing,
                       onRefresh: () => unawaited(_refresh()),
                     ),
                     const SizedBox(height: AppSpacing.md),
@@ -108,12 +170,11 @@ class _ProjectsScreenState extends ConsumerState<ProjectsScreen> {
                           ? DsButton(
                               label: 'Limpar filtro',
                               variant: DsButtonVariant.outlined,
-                              onPressed: () =>
-                                  setState(() => _selectedTechnology = null),
+                              onPressed: () => _selectTechnology(null),
                             )
                           : null,
                     )
-                  else
+                  else ...[
                     LayoutBuilder(
                       builder: (context, constraints) {
                         final columns = constraints.maxWidth >= 960
@@ -155,6 +216,19 @@ class _ProjectsScreenState extends ConsumerState<ProjectsScreen> {
                         );
                       },
                     ),
+                    if (hasMore) ...[
+                      const SizedBox(height: AppSpacing.lg),
+                      Center(
+                        child: DsButton(
+                          label: 'Carregar mais',
+                          icon: Icons.expand_more,
+                          variant: DsButtonVariant.outlined,
+                          isLoading: _isLoadingMore,
+                          onPressed: () => unawaited(_loadMore(projects.length)),
+                        ),
+                      ),
+                    ],
+                  ],
                 ],
               );
             },

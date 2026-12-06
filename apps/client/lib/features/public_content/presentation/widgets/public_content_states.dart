@@ -10,7 +10,7 @@ String formatLocalDateTime(DateTime dateTime) {
   final local = dateTime.toLocal();
   final dd = local.day.toString().padLeft(2, '0');
   final mm = local.month.toString().padLeft(2, '0');
-  final yyyy = local.year.toString();
+  final yyyy = local.year.toString().padLeft(4, '0');
   final hh = local.hour.toString().padLeft(2, '0');
   final min = local.minute.toString().padLeft(2, '0');
   return '$dd/$mm/$yyyy $hh:$min';
@@ -55,19 +55,28 @@ Future<ShareOutcome> sharePublicContent({
   required String text,
   String? subject,
 }) async {
-  final outcome = await ref.read(shareServiceProvider).shareText(
-        text: text,
-        subject: subject,
-        context: context,
-      );
+  final shareService = ref.read(shareServiceProvider);
+  TelemetryDispatcher? dispatcher;
   try {
-    await ref.read(telemetryDispatcherProvider).dispatchShareInteraction(
-          contentType: contentType,
-          contentId: contentId,
-          outcome: outcome.name,
-        );
+    dispatcher = ref.read(telemetryDispatcherProvider);
   } catch (_) {
-    // Sharing must succeed even if telemetry transport is unavailable.
+    // Sharing must succeed even if telemetry providers are unavailable.
+  }
+  final outcome = await shareService.shareText(
+    text: text,
+    subject: subject,
+    context: context,
+  );
+  if (dispatcher != null) {
+    try {
+      await dispatcher.dispatchShareInteraction(
+        contentType: contentType,
+        contentId: contentId,
+        outcome: outcome.name,
+      );
+    } catch (_) {
+      // Sharing must succeed even if telemetry transport is unavailable.
+    }
   }
   return outcome;
 }
@@ -187,7 +196,7 @@ class PublicErrorView extends StatelessWidget {
     final theme = Theme.of(context);
     final isOffline = error is NetworkOfflineException;
     return Center(
-      child: Padding(
+      child: SingleChildScrollView(
         padding: AppSpacing.pagePadding,
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 520),
@@ -233,23 +242,23 @@ class PublicNetworkImage extends StatelessWidget {
 
   Widget _buildPlaceholder(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
-    return Semantics(
-      image: true,
-      label: semanticLabel,
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          color: colorScheme.surfaceContainerHighest,
-          borderRadius: AppRadius.borderSm,
-        ),
-        child: SizedBox(
-          width: width ?? double.infinity,
-          height: height,
-          child: Center(
-            child: Icon(
-              fallbackIcon,
-              size: 40,
-              color: colorScheme.onSurfaceVariant,
-            ),
+    final minDim = (height != null && width != null)
+        ? (height! < width! ? height! : width!)
+        : height ?? width ?? 120.0;
+    final iconSize = minDim <= 64 ? 22.0 : 40.0;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: colorScheme.surfaceContainerHighest,
+        borderRadius: AppRadius.borderSm,
+      ),
+      child: SizedBox(
+        width: width ?? double.infinity,
+        height: height,
+        child: Center(
+          child: Icon(
+            fallbackIcon,
+            size: iconSize,
+            color: colorScheme.onSurfaceVariant,
           ),
         ),
       ),
@@ -260,7 +269,11 @@ class PublicNetworkImage extends StatelessWidget {
   Widget build(BuildContext context) {
     final normalized = imageUrl?.trim();
     if (normalized == null || normalized.isEmpty) {
-      return _buildPlaceholder(context);
+      return Semantics(
+        image: true,
+        label: semanticLabel,
+        child: _buildPlaceholder(context),
+      );
     }
 
     return Semantics(

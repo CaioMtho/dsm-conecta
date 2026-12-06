@@ -21,17 +21,21 @@ class EventDetailScreen extends ConsumerWidget {
 
   Future<void> _refresh(WidgetRef ref) async {
     ref.invalidate(eventDetailProvider(eventId));
-    await ref.read(eventDetailProvider(eventId).future);
+    try {
+      await ref.read(eventDetailProvider(eventId).future);
+    } catch (_) {}
   }
 
   void _openCheckInNotice(BuildContext context, String eventTitle) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          'Check-in presencial por QR Code e GPS para "$eventTitle" será habilitado no fluxo de participação em eventos.',
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(
+            'Check-in presencial por QR Code e GPS para "$eventTitle" será habilitado no fluxo de participação em eventos.',
+          ),
         ),
-      ),
-    );
+      );
   }
 
   @override
@@ -39,6 +43,7 @@ class EventDetailScreen extends ConsumerWidget {
     final asyncDetail = ref.watch(eventDetailProvider(eventId));
 
     return asyncDetail.when(
+      skipLoadingOnRefresh: asyncDetail.hasValue,
       loading: () => const PublicLoadingView(
         message: 'Carregando detalhes do evento...',
       ),
@@ -60,6 +65,7 @@ class EventDetailScreen extends ConsumerWidget {
               if (result.isFromCache) ...[
                 OfflineModeBanner(
                   cachedAt: result.cachedAt,
+                  isRefreshing: asyncDetail.isRefreshing,
                   onRefresh: () => unawaited(_refresh(ref)),
                 ),
                 const SizedBox(height: AppSpacing.md),
@@ -159,7 +165,13 @@ class EventDetailScreen extends ConsumerWidget {
                           label: 'Voltar aos eventos',
                           icon: Icons.arrow_back,
                           variant: DsButtonVariant.text,
-                          onPressed: () => context.go(AppRoutes.events),
+                          onPressed: () {
+                            if (context.canPop()) {
+                              context.pop();
+                            } else {
+                              context.go(AppRoutes.events);
+                            }
+                          },
                         ),
                       ],
                     ),

@@ -21,17 +21,23 @@ class ProjectDetailScreen extends ConsumerWidget {
 
   Future<void> _refresh(WidgetRef ref) async {
     ref.invalidate(projectDetailProvider(projectId));
-    await ref.read(projectDetailProvider(projectId).future);
+    try {
+      await ref.read(projectDetailProvider(projectId).future);
+    } catch (_) {}
   }
 
   Future<void> _copyRepositoryUrl(BuildContext context, String url) async {
     await Clipboard.setData(ClipboardData(text: url));
     if (context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Link do repositório copiado para a área de transferência!'),
-        ),
-      );
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Link do repositório copiado para a área de transferência!',
+            ),
+          ),
+        );
     }
   }
 
@@ -40,6 +46,7 @@ class ProjectDetailScreen extends ConsumerWidget {
     final asyncDetail = ref.watch(projectDetailProvider(projectId));
 
     return asyncDetail.when(
+      skipLoadingOnRefresh: asyncDetail.hasValue,
       loading: () => const PublicLoadingView(
         message: 'Carregando detalhes do projeto...',
       ),
@@ -61,6 +68,7 @@ class ProjectDetailScreen extends ConsumerWidget {
               if (result.isFromCache) ...[
                 OfflineModeBanner(
                   cachedAt: result.cachedAt,
+                  isRefreshing: asyncDetail.isRefreshing,
                   onRefresh: () => unawaited(_refresh(ref)),
                 ),
                 const SizedBox(height: AppSpacing.md),
@@ -195,7 +203,13 @@ class ProjectDetailScreen extends ConsumerWidget {
                           label: 'Voltar aos projetos',
                           icon: Icons.arrow_back,
                           variant: DsButtonVariant.text,
-                          onPressed: () => context.go(AppRoutes.projects),
+                          onPressed: () {
+                            if (context.canPop()) {
+                              context.pop();
+                            } else {
+                              context.go(AppRoutes.projects);
+                            }
+                          },
                         ),
                       ],
                     ),

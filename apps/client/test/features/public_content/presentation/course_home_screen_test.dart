@@ -155,5 +155,29 @@ void main() {
       expect(find.text('Desenvolvimento de Software Multiplataforma'), findsOneWidget);
       expect(find.byType(OfflineModeBanner), findsNothing);
     });
+
+    testWidgets('handles OfflineModeBanner refresh failure without unhandled async exceptions', (tester) async {
+      var attempts = 0;
+      final repo = _FakeCourseRepository(() async {
+        attempts++;
+        if (attempts == 1) {
+          return CachedResult<CourseInfo>(
+            data: _sampleCourse(),
+            isFromCache: true,
+            cachedAt: DateTime.utc(2026, 12, 6, 15, 0),
+          );
+        }
+        throw const ServerException(statusCode: 503, message: 'Indisponível');
+      });
+
+      await tester.pumpWidget(_buildRouterHarness(repository: repo));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const Key('offline_banner_refresh_button')));
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
+      expect(find.text('Indisponível'), findsOneWidget);
+    });
   });
 }

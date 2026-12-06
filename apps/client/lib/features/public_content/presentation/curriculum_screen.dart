@@ -22,7 +22,9 @@ class _CurriculumScreenState extends ConsumerState<CurriculumScreen> {
 
   Future<void> _refresh() async {
     ref.invalidate(curriculumProvider(_selectedSemester));
-    await ref.read(curriculumProvider(_selectedSemester).future);
+    try {
+      await ref.read(curriculumProvider(_selectedSemester).future);
+    } catch (_) {}
   }
 
   void _toggleSubject(String id) {
@@ -73,6 +75,7 @@ class _CurriculumScreenState extends ConsumerState<CurriculumScreen> {
           ),
           const SizedBox(height: AppSpacing.lg),
           asyncCurriculum.when(
+            skipLoadingOnRefresh: asyncCurriculum.hasValue,
             loading: () => const PublicLoadingView(
               message: 'Carregando disciplinas da matriz curricular...',
             ),
@@ -100,6 +103,7 @@ class _CurriculumScreenState extends ConsumerState<CurriculumScreen> {
                   if (result.isFromCache) ...[
                     OfflineModeBanner(
                       cachedAt: result.cachedAt,
+                      isRefreshing: asyncCurriculum.isRefreshing,
                       onRefresh: () => unawaited(_refresh()),
                     ),
                     const SizedBox(height: AppSpacing.md),

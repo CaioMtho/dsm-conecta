@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/cache/offline_mode_banner.dart';
 import '../../../core/design_system/design_system.dart';
 import '../data/public_content_models.dart';
+import '../data/public_content_repository.dart';
 import 'public_content_providers.dart';
 import 'widgets/public_content_states.dart';
 
@@ -18,10 +19,54 @@ class TestimonialsScreen extends ConsumerStatefulWidget {
 
 class _TestimonialsScreenState extends ConsumerState<TestimonialsScreen> {
   String? _selectedRole;
+  final List<TestimonialItem> _extraItems = [];
+  bool _isLoadingMore = false;
+  int? _latestTotal;
+
+  void _selectRole(String? role) {
+    setState(() {
+      _selectedRole = role;
+      _extraItems.clear();
+      _latestTotal = null;
+    });
+  }
 
   Future<void> _refresh() async {
+    setState(() {
+      _extraItems.clear();
+      _latestTotal = null;
+    });
     ref.invalidate(testimonialsProvider(_selectedRole));
-    await ref.read(testimonialsProvider(_selectedRole).future);
+    try {
+      await ref.read(testimonialsProvider(_selectedRole).future);
+    } catch (_) {}
+  }
+
+  Future<void> _loadMore(int currentCount) async {
+    if (_isLoadingMore) return;
+    setState(() => _isLoadingMore = true);
+    try {
+      final page = await ref
+          .read(publicContentRepositoryProvider)
+          .listTestimonials(
+            authorRole: _selectedRole,
+            offset: currentCount,
+          );
+      if (!mounted) return;
+      setState(() {
+        _extraItems.addAll(page.data.items);
+        _latestTotal = page.data.total;
+        _isLoadingMore = false;
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() => _isLoadingMore = false);
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(content: Text(friendlyPublicErrorMessage(error))),
+        );
+    }
   }
 
   String _roleLabel(String role) {
@@ -59,23 +104,23 @@ class _TestimonialsScreenState extends ConsumerState<TestimonialsScreen> {
               DsChip(
                 label: 'Todos',
                 selected: _selectedRole == null,
-                onSelected: (_) => setState(() => _selectedRole = null),
+                onSelected: (_) => _selectRole(null),
               ),
               DsChip(
                 label: 'Estudantes',
                 selected: _selectedRole == 'estudante',
-                onSelected: (_) =>
-                    setState(() => _selectedRole = 'estudante'),
+                onSelected: (_) => _selectRole('estudante'),
               ),
               DsChip(
                 label: 'Egressos',
                 selected: _selectedRole == 'egresso',
-                onSelected: (_) => setState(() => _selectedRole = 'egresso'),
+                onSelected: (_) => _selectRole('egresso'),
               ),
             ],
           ),
           const SizedBox(height: AppSpacing.lg),
           asyncTestimonials.when(
+            skipLoadingOnRefresh: asyncTestimonials.hasValue,
             loading: () => const PublicLoadingView(
               message: 'Carregando depoimentos...',
             ),
@@ -84,13 +129,17 @@ class _TestimonialsScreenState extends ConsumerState<TestimonialsScreen> {
               onRetry: () => ref.invalidate(testimonialsProvider(_selectedRole)),
             ),
             data: (result) {
-              final items = result.data.items;
+              final items = [...result.data.items, ..._extraItems];
+              final total = _latestTotal ?? result.data.total;
+              final hasMore = items.length < total;
+
               return Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   if (result.isFromCache) ...[
                     OfflineModeBanner(
                       cachedAt: result.cachedAt,
+                      isRefreshing: asyncTestimonials.isRefreshing,
                       onRefresh: () => unawaited(_refresh()),
                     ),
                     const SizedBox(height: AppSpacing.md),
@@ -106,12 +155,11 @@ class _TestimonialsScreenState extends ConsumerState<TestimonialsScreen> {
                           ? DsButton(
                               label: 'Ver todos',
                               variant: DsButtonVariant.outlined,
-                              onPressed: () =>
-                                  setState(() => _selectedRole = null),
+                              onPressed: () => _selectRole(null),
                             )
                           : null,
                     )
-                  else
+                  else ...[
                     LayoutBuilder(
                       builder: (context, constraints) {
                         final columns = constraints.maxWidth >= 760 ? 2 : 1;
@@ -148,6 +196,19 @@ class _TestimonialsScreenState extends ConsumerState<TestimonialsScreen> {
                         );
                       },
                     ),
+                    if (hasMore) ...[
+                      const SizedBox(height: AppSpacing.lg),
+                      Center(
+                        child: DsButton(
+                          label: 'Carregar mais',
+                          icon: Icons.expand_more,
+                          variant: DsButtonVariant.outlined,
+                          isLoading: _isLoadingMore,
+                          onPressed: () => unawaited(_loadMore(items.length)),
+                        ),
+                      ),
+                    ],
+                  ],
                 ],
               );
             },
@@ -196,14 +257,22 @@ class _TestimonialCard extends StatelessWidget {
               fallbackIcon: Icons.person_outline,
             ),
           )
-        : CircleAvatar(
-            radius: 24,
-            backgroundColor: colorScheme.primaryContainer,
-            foregroundColor: colorScheme.onPrimaryContainer,
-            child: Text(
-              _initials(item.authorName),
-              style: theme.textTheme.titleSmall?.copyWith(
-                color: colorScheme.onPrimaryContainer,
+        : ExcludeSemantics(
+            child: CircleAvatar(
+              radius: 24,
+              backgroundColor: colorScheme.primaryContainer,
+              foregroundColor: colorScheme.onPrimaryContainer,
+              child: Padding(
+                padding: const EdgeInsets.all(AppSpacing.xs),
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    _initials(item.authorName),
+                    style: theme.textTheme.titleSmall?.copyWith(
+                      color: colorScheme.onPrimaryContainer,
+                    ),
+                  ),
+                ),
               ),
             ),
           );

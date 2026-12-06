@@ -69,7 +69,9 @@ class CourseHomeScreen extends ConsumerWidget {
 
   Future<void> _refresh(WidgetRef ref) async {
     ref.invalidate(courseInfoProvider);
-    await ref.read(courseInfoProvider.future);
+    try {
+      await ref.read(courseInfoProvider.future);
+    } catch (_) {}
   }
 
   @override
@@ -77,6 +79,7 @@ class CourseHomeScreen extends ConsumerWidget {
     final asyncCourse = ref.watch(courseInfoProvider);
 
     return asyncCourse.when(
+      skipLoadingOnRefresh: asyncCourse.hasValue,
       loading: () => const PublicLoadingView(
         message: 'Carregando informações do curso DSM...',
       ),
@@ -98,6 +101,7 @@ class CourseHomeScreen extends ConsumerWidget {
               if (result.isFromCache) ...[
                 OfflineModeBanner(
                   cachedAt: result.cachedAt,
+                  isRefreshing: asyncCourse.isRefreshing,
                   onRefresh: () => unawaited(_refresh(ref)),
                 ),
                 const SizedBox(height: AppSpacing.md),

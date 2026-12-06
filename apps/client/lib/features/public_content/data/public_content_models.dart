@@ -155,7 +155,8 @@ class CurriculumSubject {
     required this.description,
   });
 
-  factory CurriculumSubject.fromJson(Map<String, dynamic> json) {
+  factory CurriculumSubject.fromJson(dynamic raw) {
+    final json = _asJsonMap(raw);
     return CurriculumSubject(
       id: _asString(json['id']),
       code: _asString(json['code']),
@@ -223,7 +224,8 @@ class TestimonialItem {
     this.photoUrl,
   });
 
-  factory TestimonialItem.fromJson(Map<String, dynamic> json) {
+  factory TestimonialItem.fromJson(dynamic raw) {
+    final json = _asJsonMap(raw);
     return TestimonialItem(
       id: _asString(json['id']),
       authorName: _asString(json['author_name']),
@@ -288,7 +290,8 @@ class FaqItem {
     required this.displayOrder,
   });
 
-  factory FaqItem.fromJson(Map<String, dynamic> json) {
+  factory FaqItem.fromJson(dynamic raw) {
+    final json = _asJsonMap(raw);
     return FaqItem(
       id: _asString(json['id']),
       question: _asString(json['question']),
