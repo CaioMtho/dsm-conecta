@@ -29,6 +29,8 @@ final telemetryDispatcherProvider = Provider<TelemetryDispatcher>((ref) {
 
 class TelemetryDispatcher {
   static const String screenInteractionTopic = 'dsm/prod/app/interacao/tela';
+  static const String quizResponseTopic = 'dsm/prod/app/quiz/resposta';
+  static const String eventCheckinTopic = 'dsm/prod/app/presenca/evento';
 
   final TelemetryGatekeeper gatekeeper;
   final MqttService mqttService;
@@ -50,7 +52,9 @@ class TelemetryDispatcher {
     required String screenName,
     required double durationSeconds,
   }) {
-    return _dispatchScreenEvent(
+    return _dispatchEvent(
+      topic: screenInteractionTopic,
+      category: 'interacao_tela',
       payload: {
         'screen_name': screenName,
         'duration_seconds': durationSeconds,
@@ -63,7 +67,9 @@ class TelemetryDispatcher {
     String? contentId,
     required String outcome,
   }) {
-    return _dispatchScreenEvent(
+    return _dispatchEvent(
+      topic: screenInteractionTopic,
+      category: 'interacao_tela',
       payload: {
         'action': 'share',
         'content_type': contentType,
@@ -73,7 +79,43 @@ class TelemetryDispatcher {
     );
   }
 
-  Future<bool> _dispatchScreenEvent({
+  Future<bool> dispatchQuizResponse({
+    required String submissionId,
+    required String dominantProfile,
+    required Map<String, double> percentages,
+  }) {
+    return _dispatchEvent(
+      topic: quizResponseTopic,
+      category: 'questionario_vocacional',
+      payload: {
+        'submission_id': submissionId,
+        'dominant_profile': dominantProfile,
+        'percentages': percentages,
+      },
+    );
+  }
+
+  Future<bool> dispatchEventCheckin({
+    required String checkinId,
+    required String eventId,
+    required String method,
+    double? distanceMeters,
+  }) {
+    return _dispatchEvent(
+      topic: eventCheckinTopic,
+      category: 'presenca_evento',
+      payload: {
+        'checkin_id': checkinId,
+        'event_id': eventId,
+        'method': method,
+        'distance_meters': ?distanceMeters,
+      },
+    );
+  }
+
+  Future<bool> _dispatchEvent({
+    required String topic,
+    required String category,
     required Map<String, dynamic> payload,
   }) async {
     if (!gatekeeper.canEmitTelemetry()) {
@@ -91,19 +133,19 @@ class TelemetryDispatcher {
       eventId: uuid.v4(),
       sessionId: sessionId,
       source: platformSourceDetector.detect(),
-      category: 'interacao_tela',
+      category: category,
       payload: payload,
     );
 
     if (bufferService != null) {
       await bufferService!.enqueue(
-        topic: screenInteractionTopic,
+        topic: topic,
         payload: event.toMap(),
       );
       await syncWorker?.syncPending();
     } else {
       mqttService.publish(
-        topic: screenInteractionTopic,
+        topic: topic,
         payload: event.toJson(),
       );
     }
