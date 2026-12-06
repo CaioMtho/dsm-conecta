@@ -1,3 +1,4 @@
+import 'package:client/core/design_system/design_system.dart';
 import 'package:client/core/privacy/consent_state.dart';
 import 'package:client/core/privacy/privacy_notifier.dart';
 import 'package:client/core/privacy/privacy_storage.dart';
@@ -158,6 +159,52 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(container.read(privacyNotifierProvider).sensorsAccepted, isFalse);
+    });
+
+    testWidgets('allows changing theme mode and persists preference', (
+      tester,
+    ) async {
+      await tester.pumpWidget(buildSettingsScreen());
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(MaterialApp)),
+      );
+
+      final darkOption = find.text('Escuro');
+      await tester.ensureVisible(darkOption);
+      await tester.pumpAndSettle();
+      await tester.tap(darkOption);
+      await tester.pumpAndSettle();
+
+      expect(container.read(themeModeProvider), ThemeMode.dark);
+      expect(prefs.getString(ThemeModeNotifier.storageKey), 'dark');
+    });
+
+    testWidgets('RF12 delete all data preserves theme preference', (
+      tester,
+    ) async {
+      await tester.pumpWidget(buildSettingsScreen());
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(MaterialApp)),
+      );
+      await container.read(privacyNotifierProvider.notifier).acceptAll();
+      await container
+          .read(themeModeProvider.notifier)
+          .setThemeMode(ThemeMode.dark);
+      await tester.pumpAndSettle();
+
+      final deleteFinder = find.byKey(const Key('btn_delete_all_data'));
+      await tester.ensureVisible(deleteFinder);
+      await tester.pumpAndSettle();
+      await tester.tap(deleteFinder);
+      await tester.pumpAndSettle();
+
+      expect(
+        container.read(privacyNotifierProvider).status,
+        ConsentStatus.undetermined,
+      );
+      expect(container.read(sessionNotifierProvider), isNull);
+      expect(container.read(themeModeProvider), ThemeMode.dark);
+      expect(prefs.getString(ThemeModeNotifier.storageKey), 'dark');
     });
   });
 }

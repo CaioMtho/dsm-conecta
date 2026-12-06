@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/design_system/theme/app_custom_colors.dart';
 import '../../core/network/mqtt/mqtt_connection_status.dart';
 import '../../core/network/mqtt/mqtt_service.dart';
 
@@ -11,6 +12,7 @@ class MqttStatusIcon extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final statusAsync = ref.watch(mqttConnectionStatusProvider);
     final status = statusAsync.value ?? MqttConnectionStatus.disconnected;
+    final customColors = context.customColors;
 
     final IconData iconData;
     final Color iconColor;
@@ -19,18 +21,18 @@ class MqttStatusIcon extends ConsumerWidget {
     switch (status) {
       case MqttConnectionStatus.connected:
         iconData = Icons.cloud_done;
-        iconColor = Colors.green;
+        iconColor = customColors.success;
         tooltip = 'MQTT: Conectado';
         break;
       case MqttConnectionStatus.connecting:
         iconData = Icons.cloud_sync;
-        iconColor = Colors.orange;
+        iconColor = customColors.warning;
         tooltip = 'MQTT: Conectando...';
         break;
       case MqttConnectionStatus.disconnected:
       case MqttConnectionStatus.fault:
         iconData = Icons.cloud_off;
-        iconColor = Colors.grey;
+        iconColor = customColors.neutral;
         tooltip = 'MQTT: Desconectado';
         break;
     }

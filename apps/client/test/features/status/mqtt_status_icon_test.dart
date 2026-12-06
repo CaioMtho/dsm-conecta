@@ -1,3 +1,4 @@
+import 'package:client/core/design_system/design_system.dart';
 import 'package:client/core/network/mqtt/mqtt_connection_status.dart';
 import 'package:client/core/network/mqtt/mqtt_service.dart';
 import 'package:client/features/status/mqtt_status_icon.dart';
@@ -42,7 +43,7 @@ void main() {
       expect(find.byIcon(Icons.cloud_done), findsOneWidget);
 
       final icon = tester.widget<Icon>(find.byIcon(Icons.cloud_done));
-      expect(icon.color, Colors.green);
+      expect(icon.color, AppCustomColors.light.success);
       expect(find.byTooltip('MQTT: Conectado'), findsOneWidget);
     });
 
@@ -71,7 +72,7 @@ void main() {
       expect(find.byIcon(Icons.cloud_sync), findsOneWidget);
 
       final icon = tester.widget<Icon>(find.byIcon(Icons.cloud_sync));
-      expect(icon.color, Colors.orange);
+      expect(icon.color, AppCustomColors.light.warning);
       expect(find.byTooltip('MQTT: Conectando...'), findsOneWidget);
     });
 
@@ -100,7 +101,7 @@ void main() {
       expect(find.byIcon(Icons.cloud_off), findsOneWidget);
 
       final icon = tester.widget<Icon>(find.byIcon(Icons.cloud_off));
-      expect(icon.color, Colors.grey);
+      expect(icon.color, AppCustomColors.light.neutral);
       expect(find.byTooltip('MQTT: Desconectado'), findsOneWidget);
     });
 
@@ -129,7 +130,7 @@ void main() {
       expect(find.byIcon(Icons.cloud_off), findsOneWidget);
 
       final icon = tester.widget<Icon>(find.byIcon(Icons.cloud_off));
-      expect(icon.color, Colors.grey);
+      expect(icon.color, AppCustomColors.light.neutral);
       expect(find.byTooltip('MQTT: Desconectado'), findsOneWidget);
     });
 
