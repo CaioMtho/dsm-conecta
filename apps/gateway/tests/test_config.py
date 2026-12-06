@@ -155,10 +155,15 @@ def test_deployment_files_include_gateway_env_and_proxy_headers():
     assert "--proxy-headers" in dockerfile
     assert "--forwarded-allow-ips=*" in dockerfile
 
-    nginx_conf = (REPO_ROOT / "deployments" / "docker" / "nginx.conf").read_text(
-        encoding="utf-8"
-    )
-    assert "proxy_set_header X-Forwarded-Proto $scheme;" in nginx_conf
+    http_conf = (
+        REPO_ROOT / "deployments" / "docker" / "nginx" / "http.conf.template"
+    ).read_text(encoding="utf-8")
+    assert "proxy_set_header X-Forwarded-Proto $scheme;" in http_conf
+
+    https_conf = (
+        REPO_ROOT / "deployments" / "docker" / "nginx" / "https.conf.template"
+    ).read_text(encoding="utf-8")
+    assert "proxy_set_header X-Forwarded-Proto https;" in https_conf
 
     dev_compose = (REPO_ROOT / "deployments" / "docker-compose.dev.yml").read_text(
         encoding="utf-8"
