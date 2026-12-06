@@ -1,6 +1,6 @@
 FLUTTER ?= $(shell command -v fvm >/dev/null 2>&1 && echo "fvm flutter" || echo "flutter")
 
-.PHONY: install up-all up-dev up-infra seed-dev run-simulator run-client-dev run-client-web run-client-remote test test-ingestor test-broker-auth test-integration verify-mqtt lint benchmark-load benchmark-latency
+.PHONY: install up-all up-dev up-infra seed-dev run-simulator run-client-dev run-client-web run-client-remote build-client-apk build-client-web build-client-linux test test-ingestor test-broker-auth test-integration verify-mqtt lint benchmark-load benchmark-latency
 
 install:
 	uv sync --all-packages
@@ -26,6 +26,18 @@ run-client-web:
 
 run-client-remote:
 	cd apps/client && $(FLUTTER) run --dart-define-from-file=config/remote.json
+
+build-client-apk:
+	cd apps/client && $(FLUTTER) build apk --release --dart-define-from-file=config/dev.json
+
+build-client-web:
+	cd apps/client && $(FLUTTER) build web --release --dart-define-from-file=config/dev.json
+	mkdir -p deployments/docker/web
+	rm -rf deployments/docker/web/*
+	cp -R apps/client/build/web/. deployments/docker/web/
+
+build-client-linux:
+	cd apps/client && $(FLUTTER) build linux --release --dart-define-from-file=config/dev.json
 
 run-simulator:
 	cd apps/simulator && uv run python -m simulator.main

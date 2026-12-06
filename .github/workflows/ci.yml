@@ -79,5 +79,5 @@ jobs:
         run: cd apps/client && flutter pub get
       - name: Lint Flutter
         run: cd apps/client && flutter analyze
-      - name: Test Flutter
-        run: cd apps/client && flutter test
+      - name: Test Flutter (with coverage)
+        run: cd apps/client && flutter test --coverage
