@@ -143,12 +143,12 @@ void main() {
       await tester.pumpWidget(
         MaterialApp(
           theme: AppTheme.light(),
-          home: MediaQuery(
-            data: const MediaQueryData(
+          home: const MediaQuery(
+            data: MediaQueryData(
               size: Size(320, 640),
               textScaler: TextScaler.linear(2.0),
             ),
-            child: const Scaffold(
+            child: Scaffold(
               body: SizedBox(
                 width: 320,
                 child: Column(

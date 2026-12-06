@@ -80,7 +80,7 @@ class _DesignSystemGalleryScreenState
       body: ListView(
         padding: AppSpacing.pagePadding,
         children: [
-          _SectionHeader(
+          const _SectionHeader(
             title: 'Paleta de Cores',
             subtitle: 'Contraste verificado WCAG 2.1 AA nos modos Claro e Escuro.',
           ),

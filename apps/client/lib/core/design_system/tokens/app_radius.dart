@@ -9,11 +9,11 @@ abstract final class AppRadius {
   static const double xl = 24.0;
   static const double full = 999.0;
 
-  static final BorderRadius borderNone = BorderRadius.zero;
-  static final BorderRadius borderXs = BorderRadius.circular(xs);
-  static final BorderRadius borderSm = BorderRadius.circular(sm);
-  static final BorderRadius borderMd = BorderRadius.circular(md);
-  static final BorderRadius borderLg = BorderRadius.circular(lg);
-  static final BorderRadius borderXl = BorderRadius.circular(xl);
-  static final BorderRadius borderFull = BorderRadius.circular(full);
+  static const BorderRadius borderNone = BorderRadius.zero;
+  static const BorderRadius borderXs = BorderRadius.all(Radius.circular(xs));
+  static const BorderRadius borderSm = BorderRadius.all(Radius.circular(sm));
+  static const BorderRadius borderMd = BorderRadius.all(Radius.circular(md));
+  static const BorderRadius borderLg = BorderRadius.all(Radius.circular(lg));
+  static const BorderRadius borderXl = BorderRadius.all(Radius.circular(xl));
+  static const BorderRadius borderFull = BorderRadius.all(Radius.circular(full));
 }
