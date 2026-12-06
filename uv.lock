@@ -1570,20 +1570,28 @@ name = "simulator"
 version = "0.1.0"
 source = { editable = "apps/simulator" }
 dependencies = [
+    { name = "aiomqtt" },
+    { name = "asyncpg" },
+    { name = "httpx" },
     { name = "matplotlib" },
     { name = "paho-mqtt" },
     { name = "psycopg", extra = ["binary"] },
     { name = "pytest" },
     { name = "schemas" },
+    { name = "websockets" },
 ]
 
 [package.metadata]
 requires-dist = [
+    { name = "aiomqtt", specifier = ">=2.3.0" },
+    { name = "asyncpg", specifier = ">=0.30.0" },
+    { name = "httpx", specifier = ">=0.28.0" },
     { name = "matplotlib", specifier = ">=3.10.0" },
     { name = "paho-mqtt", specifier = ">=2.1.0" },
     { name = "psycopg", extras = ["binary"], specifier = ">=3.2.0" },
     { name = "pytest" },
     { name = "schemas", editable = "packages/schemas" },
+    { name = "websockets", specifier = ">=14.0" },
 ]
 
 [[package]]
