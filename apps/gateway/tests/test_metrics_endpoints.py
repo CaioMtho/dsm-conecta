@@ -651,7 +651,7 @@ async def test_export_csv_returns_422_before_streaming_when_range_is_invalid(
             headers=headers,
         )
         assert resp.status_code == 422
-        assert resp.json()["code"] == "validation_error"
+        assert resp.json()["error"]["code"] == "validation_error"
 
 
 async def test_metrics_repository_applies_defensive_row_limit():

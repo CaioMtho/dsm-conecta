@@ -117,7 +117,9 @@ def _build_ws_test_app(
 ):
     settings = GatewaySettings(
         jwt_secret="test-secret-key-with-at-least-32-characters-long",
-        admin_initial_password="Admin@DSM2026",
+        admin_initial_password=(
+            "HardenedPassword@2026" if require_https_admin else "Admin@DSM2026"
+        ),
         require_https_admin=require_https_admin,
         ws_coalesce_ms=ws_coalesce_ms,
         ws_heartbeat_seconds=ws_heartbeat_seconds,
@@ -758,11 +760,12 @@ def test_ws_edge_cases_https_enforcement_top_limit_role_and_public_suppressed_sn
             assert exc_limit.value.code == 1008
 
         visitor_user = client.portal.call(
-            repo.create_user,
-            email="visitor@fatec.sp.gov.br",
-            name="Visitante",
-            password_hash="hash",
-            role="visitante",
+            lambda: repo.create_user(
+                email="visitor@fatec.sp.gov.br",
+                name="Visitante",
+                password_hash="hash",
+                role="visitante",
+            )
         )
         visitor_token, _ = create_access_token(
             user_id=visitor_user.id,
