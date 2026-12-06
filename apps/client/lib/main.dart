@@ -15,6 +15,7 @@ import 'core/privacy/privacy_storage.dart';
 import 'core/sensors/sensor_providers.dart';
 import 'core/telemetry/buffer/telemetry_buffer_storage.dart';
 import 'core/telemetry/telemetry_gatekeeper.dart';
+import 'features/admin/auth/auth_notifier.dart';
 import 'features/privacy/consent_dialog.dart';
 
 Future<void> main() async {
@@ -81,6 +82,7 @@ class _PrivacyGateState extends ConsumerState<PrivacyGate> {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _checkConsent();
+      unawaited(ref.read(authNotifierProvider.notifier).restoreSession());
       unawaited(ref.read(mqttServiceProvider).connect());
 
       final coordinator = ref.read(sensorCollectionCoordinatorProvider);

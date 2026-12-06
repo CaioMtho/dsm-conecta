@@ -3,6 +3,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../features/admin/auth/admin_login_screen.dart';
+import '../../features/admin/auth/auth_notifier.dart';
+import '../../features/admin/auth/auth_state.dart';
+import '../../features/admin/dashboard/admin_dashboard_screen.dart';
 import '../../features/design_system_gallery/design_system_gallery_screen.dart';
 import '../../features/settings/settings_screen.dart';
 import '../design_system/design_system.dart';
@@ -10,10 +14,14 @@ import 'app_routes.dart';
 import 'app_shell.dart';
 import 'telemetry_route_observer.dart';
 
+typedef AuthStateReader = AuthState Function();
+
 GoRouter createAppRouter({
   required NavigatorObserver observer,
   GlobalKey<NavigatorState>? navigatorKey,
   String initialLocation = AppRoutes.home,
+  AuthStateReader? authStateReader,
+  Listenable? refreshListenable,
 }) {
   Widget wrapInShell(
     BuildContext context,
@@ -26,7 +34,10 @@ GoRouter createAppRouter({
       currentLocation: state.uri.path,
       onNavigate: (path) => context.go(path),
       onOpenPrivacy: () => context.push(AppRoutes.privacy),
-      onOpenAdmin: () => context.go(AppRoutes.adminLogin),
+      onOpenAdmin: () {
+        final isAuth = authStateReader?.call().isAuthenticated ?? false;
+        context.go(isAuth ? AppRoutes.adminDashboard : AppRoutes.adminLogin);
+      },
       onOpenDesignSystemGallery: kDebugMode
           ? () => context.push(AppRoutes.designSystemGallery)
           : null,
@@ -37,7 +48,32 @@ GoRouter createAppRouter({
   return GoRouter(
     navigatorKey: navigatorKey,
     initialLocation: initialLocation,
+    refreshListenable: refreshListenable,
     observers: [observer],
+    redirect: authStateReader == null
+        ? null
+        : (context, state) {
+            final path = state.uri.path;
+            final isAdminRoute = path == '/admin' || path.startsWith('/admin/');
+            if (!isAdminRoute) return null;
+
+            final authState = authStateReader();
+            final isLoginRoute = path == AppRoutes.adminLogin;
+
+            if (!authState.isAuthenticated) {
+              return isLoginRoute ? null : AppRoutes.adminLogin;
+            }
+
+            if (isLoginRoute || path == '/admin') {
+              return AppRoutes.adminDashboard;
+            }
+
+            if (path == AppRoutes.adminUsers && !authState.isCoordinator) {
+              return AppRoutes.adminDashboard;
+            }
+
+            return null;
+          },
     routes: [
       GoRoute(
         path: AppRoutes.home,
@@ -190,18 +226,12 @@ GoRouter createAppRouter({
       GoRoute(
         path: AppRoutes.adminLogin,
         name: 'AdminLoginScreen',
-        builder: (context, state) => const _AdminRouteScaffold(
-          title: 'Acesso Administrativo',
-          subtitle: 'Autenticação da coordenação e editores do DSM Conecta.',
-        ),
+        builder: (context, state) => const AdminLoginScreen(),
       ),
       GoRoute(
         path: AppRoutes.adminDashboard,
         name: 'AdminDashboardScreen',
-        builder: (context, state) => const _AdminRouteScaffold(
-          title: 'Dashboard Analítico',
-          subtitle: 'Métricas em tempo real, histórico e exportação.',
-        ),
+        builder: (context, state) => const AdminDashboardScreen(),
       ),
       GoRoute(
         path: AppRoutes.adminContent,
@@ -238,9 +268,12 @@ final rootNavigatorKeyProvider = Provider<GlobalKey<NavigatorState>>(
 final appRouterProvider = Provider<GoRouter>((ref) {
   final observer = ref.watch(telemetryRouteObserverProvider);
   final navigatorKey = ref.watch(rootNavigatorKeyProvider);
+  final refreshListenable = ref.watch(authRouterRefreshListenableProvider);
   final router = createAppRouter(
     observer: observer,
     navigatorKey: navigatorKey,
+    authStateReader: () => ref.read(authNotifierProvider),
+    refreshListenable: refreshListenable,
   );
   ref.onDispose(router.dispose);
   return router;
