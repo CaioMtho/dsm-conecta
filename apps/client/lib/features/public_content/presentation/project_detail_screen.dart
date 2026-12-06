@@ -155,7 +155,7 @@ class ProjectDetailScreen extends ConsumerWidget {
                         style: theme.textTheme.titleSmall,
                       ),
                       const SizedBox(height: AppSpacing.xs),
-                      SelectableText(
+                      Text(
                         project.repositoryUrl!,
                         style: theme.textTheme.bodyMedium?.copyWith(
                           color: colorScheme.primary,

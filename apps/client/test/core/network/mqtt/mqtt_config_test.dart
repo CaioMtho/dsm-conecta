@@ -70,5 +70,22 @@ void main() {
       const config = MqttConfig(host: 'example.com', wsPath: 'mqtt');
       expect(config.wsServerUri, 'ws://example.com/mqtt');
     });
+
+    test('uses wss scheme when wsPort is 443 or wsScheme is explicitly wss', () {
+      const tlsByPort = MqttConfig(
+        host: 'dsm.duckdns.org',
+        wsPort: 443,
+        wsPath: '/mqtt',
+      );
+      expect(tlsByPort.wsServerUri, 'wss://dsm.duckdns.org/mqtt');
+
+      const tlsExplicit = MqttConfig(
+        host: 'dsm.duckdns.org',
+        wsPort: 8443,
+        wsPath: '/mqtt',
+        wsScheme: 'wss',
+      );
+      expect(tlsExplicit.wsServerUri, 'wss://dsm.duckdns.org/mqtt');
+    });
   });
 }

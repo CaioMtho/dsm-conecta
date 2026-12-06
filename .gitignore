@@ -219,3 +219,7 @@ __marimo__/
 
 # Superpowers docs / plans / specs
 docs/superpowers/
+
+# Compiled Flutter Web bundle served locally by Nginx
+deployments/docker/web/*
+!deployments/docker/web/.gitkeep

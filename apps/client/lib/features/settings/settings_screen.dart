@@ -211,7 +211,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     ],
                   ),
                   const SizedBox(height: AppSpacing.sm),
-                  SelectableText(
+                  Text(
                     sessionId ?? 'Nenhuma sessão ativa (consentimento inativo)',
                     style: theme.textTheme.bodySmall?.copyWith(
                       color: sessionId != null
