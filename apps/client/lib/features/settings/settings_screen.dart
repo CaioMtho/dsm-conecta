@@ -211,14 +211,26 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     ],
                   ),
                   const SizedBox(height: AppSpacing.sm),
-                  SelectableText(
-                    sessionId ?? 'Nenhuma sessão ativa (consentimento inativo)',
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: sessionId != null
-                          ? colorScheme.onSurface
-                          : colorScheme.onSurfaceVariant,
+                  if (sessionId != null)
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(minHeight: 48),
+                      child: Align(
+                        alignment: Alignment.centerLeft,
+                        child: SelectableText(
+                          sessionId,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: colorScheme.onSurface,
+                          ),
+                        ),
+                      ),
+                    )
+                  else
+                    Text(
+                      'Nenhuma sessão ativa (consentimento inativo)',
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: colorScheme.onSurfaceVariant,
+                      ),
                     ),
-                  ),
                   const SizedBox(height: AppSpacing.sm + AppSpacing.xs),
                   Wrap(
                     spacing: AppSpacing.sm,
