@@ -30,7 +30,31 @@ jobs:
       - name: Install dependencies
         run: cd apps/client && flutter pub get
       - name: Build Android APK (release)
-        run: cd apps/client && flutter build apk --release --dart-define-from-file=config/dev.json
+        shell: bash
+        env:
+          DUCKDNS_DOMAIN: ${{ secrets.DUCKDNS_DOMAIN }}
+          OCI_VM_HOST: ${{ secrets.OCI_VM_HOST }}
+        run: |
+          cd apps/client
+          EXTRA_DEFINES=()
+          if [ -n "${DUCKDNS_DOMAIN:-}" ]; then
+            EXTRA_DEFINES+=(
+              "--dart-define=API_BASE_URL=https://${DUCKDNS_DOMAIN}"
+              "--dart-define=MQTT_HOST=${DUCKDNS_DOMAIN}"
+              "--dart-define=MQTT_WS_PORT=443"
+              "--dart-define=MQTT_WS_SCHEME=wss"
+              "--dart-define=MQTT_WS_PATH=/mqtt"
+            )
+          elif [ -n "${OCI_VM_HOST:-}" ]; then
+            EXTRA_DEFINES+=(
+              "--dart-define=API_BASE_URL=http://${OCI_VM_HOST}"
+              "--dart-define=MQTT_HOST=${OCI_VM_HOST}"
+              "--dart-define=MQTT_WS_PORT=80"
+              "--dart-define=MQTT_WS_SCHEME=ws"
+              "--dart-define=MQTT_WS_PATH=/mqtt"
+            )
+          fi
+          flutter build apk --release --dart-define-from-file=config/dev.json "${EXTRA_DEFINES[@]}"
       - name: Upload Android APK artifact
         uses: actions/upload-artifact@v4
         with:
@@ -50,7 +74,31 @@ jobs:
       - name: Install dependencies
         run: cd apps/client && flutter pub get
       - name: Build Flutter Web (release)
-        run: cd apps/client && flutter build web --release --dart-define-from-file=config/dev.json
+        shell: bash
+        env:
+          DUCKDNS_DOMAIN: ${{ secrets.DUCKDNS_DOMAIN }}
+          OCI_VM_HOST: ${{ secrets.OCI_VM_HOST }}
+        run: |
+          cd apps/client
+          EXTRA_DEFINES=()
+          if [ -n "${DUCKDNS_DOMAIN:-}" ]; then
+            EXTRA_DEFINES+=(
+              "--dart-define=API_BASE_URL=https://${DUCKDNS_DOMAIN}"
+              "--dart-define=MQTT_HOST=${DUCKDNS_DOMAIN}"
+              "--dart-define=MQTT_WS_PORT=443"
+              "--dart-define=MQTT_WS_SCHEME=wss"
+              "--dart-define=MQTT_WS_PATH=/mqtt"
+            )
+          elif [ -n "${OCI_VM_HOST:-}" ]; then
+            EXTRA_DEFINES+=(
+              "--dart-define=API_BASE_URL=http://${OCI_VM_HOST}"
+              "--dart-define=MQTT_HOST=${OCI_VM_HOST}"
+              "--dart-define=MQTT_WS_PORT=80"
+              "--dart-define=MQTT_WS_SCHEME=ws"
+              "--dart-define=MQTT_WS_PATH=/mqtt"
+            )
+          fi
+          flutter build web --release --dart-define-from-file=config/dev.json "${EXTRA_DEFINES[@]}"
       - name: Upload Web bundle artifact
         uses: actions/upload-artifact@v4
         with:
@@ -76,7 +124,31 @@ jobs:
       - name: Install dependencies
         run: cd apps/client && flutter config --enable-linux-desktop && flutter pub get
       - name: Build Linux Desktop (release)
-        run: cd apps/client && flutter build linux --release --dart-define-from-file=config/dev.json
+        shell: bash
+        env:
+          DUCKDNS_DOMAIN: ${{ secrets.DUCKDNS_DOMAIN }}
+          OCI_VM_HOST: ${{ secrets.OCI_VM_HOST }}
+        run: |
+          cd apps/client
+          EXTRA_DEFINES=()
+          if [ -n "${DUCKDNS_DOMAIN:-}" ]; then
+            EXTRA_DEFINES+=(
+              "--dart-define=API_BASE_URL=https://${DUCKDNS_DOMAIN}"
+              "--dart-define=MQTT_HOST=${DUCKDNS_DOMAIN}"
+              "--dart-define=MQTT_WS_PORT=443"
+              "--dart-define=MQTT_WS_SCHEME=wss"
+              "--dart-define=MQTT_WS_PATH=/mqtt"
+            )
+          elif [ -n "${OCI_VM_HOST:-}" ]; then
+            EXTRA_DEFINES+=(
+              "--dart-define=API_BASE_URL=http://${OCI_VM_HOST}"
+              "--dart-define=MQTT_HOST=${OCI_VM_HOST}"
+              "--dart-define=MQTT_WS_PORT=80"
+              "--dart-define=MQTT_WS_SCHEME=ws"
+              "--dart-define=MQTT_WS_PATH=/mqtt"
+            )
+          fi
+          flutter build linux --release --dart-define-from-file=config/dev.json "${EXTRA_DEFINES[@]}"
       - name: Package Linux bundle
         run: |
           tar -czf apps/client/build/dsm-conecta-linux.tar.gz -C apps/client/build/linux/x64/release/bundle .
@@ -97,16 +169,36 @@ jobs:
           flutter-version-file: 'apps/client/.fvmrc'
           channel: 'stable'
       - name: Install dependencies
-        run: cd apps/client && flutter config --enable-windows-desktop && flutter pub get
-      - name: Build Windows Desktop (release)
-        run: cd apps/client && flutter build windows --release --dart-define-from-file=config/dev.json
-      - name: Package Windows bundle
         shell: pwsh
         run: |
-          Compress-Archive -Path apps/client/build/windows/x64/runner/Release/* -DestinationPath apps/client/build/dsm-conecta-windows.zip -Force
+          Set-Location apps/client
+          flutter config --enable-windows-desktop
+          flutter pub get
+      - name: Build Windows Desktop (release)
+        shell: pwsh
+        env:
+          DUCKDNS_DOMAIN: ${{ secrets.DUCKDNS_DOMAIN }}
+          OCI_VM_HOST: ${{ secrets.OCI_VM_HOST }}
+        run: |
+          Set-Location apps/client
+          $extraDefines = @()
+          if ($env:DUCKDNS_DOMAIN) {
+            $extraDefines += "--dart-define=API_BASE_URL=https://$($env:DUCKDNS_DOMAIN)"
+            $extraDefines += "--dart-define=MQTT_HOST=$($env:DUCKDNS_DOMAIN)"
+            $extraDefines += "--dart-define=MQTT_WS_PORT=443"
+            $extraDefines += "--dart-define=MQTT_WS_SCHEME=wss"
+            $extraDefines += "--dart-define=MQTT_WS_PATH=/mqtt"
+          } elseif ($env:OCI_VM_HOST) {
+            $extraDefines += "--dart-define=API_BASE_URL=http://$($env:OCI_VM_HOST)"
+            $extraDefines += "--dart-define=MQTT_HOST=$($env:OCI_VM_HOST)"
+            $extraDefines += "--dart-define=MQTT_WS_PORT=80"
+            $extraDefines += "--dart-define=MQTT_WS_SCHEME=ws"
+            $extraDefines += "--dart-define=MQTT_WS_PATH=/mqtt"
+          }
+          flutter build windows --release --dart-define-from-file=config/dev.json @extraDefines
       - name: Upload Windows artifact
         uses: actions/upload-artifact@v4
         with:
           name: dsm-conecta-windows
-          path: apps/client/build/dsm-conecta-windows.zip
+          path: apps/client/build/windows/x64/runner/Release/
           if-no-files-found: error

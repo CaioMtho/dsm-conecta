@@ -66,7 +66,7 @@ def test_nginx_conf_proxies_ws_and_api_before_spa_root(
     assert "proxy_pass http://broker:9001;" in mqtt_match.group(1)
 
     spa_root_match = re.search(
-        r"location\s+/\s*\{[^}]*root\s+/usr/share/nginx/html;[^}]*try_files\s+\$uri\s+\$uri/\s+/index\.html;[^}]*\}",
+        r"location\s+/\s*\{[^}]*root\s+/usr/share/nginx/html;[^}]*try_files\s+\$uri\s+\$uri/\s+/index\.html\s+@web_placeholder;[^}]*\}",
         content,
         re.DOTALL,
     )

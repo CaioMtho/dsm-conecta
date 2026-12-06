@@ -14,7 +14,8 @@ HTTP_TEMPLATE = NGINX_TEMPLATES_DIR / "http.conf.template"
 HTTPS_TEMPLATE = NGINX_TEMPLATES_DIR / "https.conf.template"
 ENTRYPOINT_NGINX = DOCKER_DIR / "entrypoint-nginx.sh"
 SETUP_TLS_SCRIPT = DOCKER_DIR / "setup-tls-duckdns.sh"
-WEB_INDEX_HTML = DOCKER_DIR / "web" / "index.html"
+FALLBACK_INDEX_HTML = NGINX_TEMPLATES_DIR / "fallback-index.html"
+WEB_GITKEEP = DOCKER_DIR / "web" / ".gitkeep"
 COMPOSE_FILE = REPO_ROOT / "deployments" / "docker-compose.yml"
 
 
@@ -66,7 +67,8 @@ def test_nginx_templates_and_scripts_exist_and_are_executable():
     assert HTTPS_TEMPLATE.is_file()
     assert ENTRYPOINT_NGINX.is_file()
     assert SETUP_TLS_SCRIPT.is_file()
-    assert WEB_INDEX_HTML.is_file(), "deployments/docker/web/index.html fallback deve existir"
+    assert FALLBACK_INDEX_HTML.is_file(), "deployments/docker/nginx/fallback-index.html deve existir"
+    assert WEB_GITKEEP.is_file(), "deployments/docker/web/.gitkeep deve existir"
     assert os.access(ENTRYPOINT_NGINX, os.X_OK), "entrypoint-nginx.sh deve ser executável"
     assert os.access(SETUP_TLS_SCRIPT, os.X_OK), "setup-tls-duckdns.sh deve ser executável"
 
@@ -82,9 +84,15 @@ def test_templates_preserve_nginx_spa_and_proxy_variables_after_envsubst():
     ):
         rendered = _render_template(template_path, domain)
         assert "${DUCKDNS_DOMAIN}" not in rendered
-        assert "try_files $uri $uri/ /index.html;" in rendered
+        assert "try_files $uri $uri/ /index.html @web_placeholder;" in rendered
         assert "root /usr/share/nginx/html;" in rendered
         assert "include /etc/nginx/mime.types;" in rendered
+        assert 'Cache-Control "no-cache, no-store, must-revalidate"' in rendered
+
+    https_rendered = _render_template(HTTPS_TEMPLATE, "test-dsm.duckdns.org")
+    assert https_rendered.count("location = /health") == 2, (
+        "https.conf.template deve expor /health na porta 80 (healthcheck Docker) e na porta 443"
+    )
 
 
 def test_http_template_passes_nginx_t(tmp_path: Path):

@@ -155,16 +155,10 @@ class ProjectDetailScreen extends ConsumerWidget {
                         style: theme.textTheme.titleSmall,
                       ),
                       const SizedBox(height: AppSpacing.xs),
-                      ConstrainedBox(
-                        constraints: const BoxConstraints(minHeight: 48),
-                        child: Align(
-                          alignment: Alignment.centerLeft,
-                          child: SelectableText(
-                            project.repositoryUrl!,
-                            style: theme.textTheme.bodyMedium?.copyWith(
-                              color: colorScheme.primary,
-                            ),
-                          ),
+                      Text(
+                        project.repositoryUrl!,
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          color: colorScheme.primary,
                         ),
                       ),
                     ],

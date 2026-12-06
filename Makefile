@@ -33,7 +33,7 @@ build-client-apk:
 build-client-web:
 	cd apps/client && $(FLUTTER) build web --release --dart-define-from-file=config/dev.json
 	mkdir -p deployments/docker/web
-	rm -rf deployments/docker/web/*
+	find deployments/docker/web -mindepth 1 ! -name '.gitkeep' -delete
 	cp -R apps/client/build/web/. deployments/docker/web/
 
 build-client-linux:

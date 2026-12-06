@@ -7,6 +7,7 @@ import 'package:client/core/network/api/api_config.dart';
 import 'package:client/core/network/mqtt/mqtt_connection_status.dart';
 import 'package:client/core/network/mqtt/mqtt_service.dart';
 import 'package:client/core/privacy/privacy_storage.dart';
+import 'package:client/features/privacy/consent_dialog.dart';
 import 'package:client/features/admin/auth/admin_login_screen.dart';
 import 'package:client/features/admin/auth/admin_user.dart';
 import 'package:client/features/admin/auth/auth_repository.dart';
@@ -394,6 +395,7 @@ void main() {
           ),
         ),
     'SettingsScreen': () => const SettingsScreen(),
+    'ConsentDialog': () => const Scaffold(body: ConsentDialog()),
     'AdminLoginScreen': () => const AdminLoginScreen(),
     'AdminDashboardScreen': () => const AdminDashboardScreen(),
     'AppShell': () => AppShell(
@@ -406,10 +408,13 @@ void main() {
         ),
   };
 
-  List<Override> buildOverrides(_NoopWsChannel wsChannel) {
+  List<Override> buildOverrides(
+    _NoopWsChannel wsChannel, {
+    SharedPreferences? customPrefs,
+  }) {
     final tokenStorage = InMemoryTokenStorage();
     return [
-      sharedPreferencesProvider.overrideWithValue(prefs),
+      sharedPreferencesProvider.overrideWithValue(customPrefs ?? prefs),
       publicContentRepositoryProvider.overrideWithValue(_A11yPublicContentRepo()),
       visitorInteractionsRepositoryProvider
           .overrideWithValue(_A11yVisitorInteractionsRepo()),
@@ -434,6 +439,18 @@ void main() {
       testWidgets(
         '${entry.key} meets contrast, tap target and labeled tap target guidelines in Light and Dark themes',
         (tester) async {
+          tester.view.physicalSize = const Size(800, 1400);
+          tester.view.devicePixelRatio = 1.0;
+          addTearDown(tester.view.reset);
+
+          SharedPreferences.setMockInitialValues({
+            'privacy_consent_status': 'accepted',
+            'privacy_telemetry_accepted': true,
+            'privacy_sensors_accepted': false,
+            'anonymous_session_id': '550e8400-e29b-41d4-a716-446655440000',
+          });
+          final activePrefs = await SharedPreferences.getInstance();
+
           for (final theme in [AppTheme.light(), AppTheme.dark()]) {
             final wsChannel = _NoopWsChannel();
             addTearDown(wsChannel.dispose);
@@ -441,7 +458,8 @@ void main() {
             try {
               await tester.pumpWidget(
                 ProviderScope(
-                  overrides: buildOverrides(wsChannel),
+                  key: ValueKey(theme.brightness),
+                  overrides: buildOverrides(wsChannel, customPrefs: activePrefs),
                   child: MaterialApp(
                     theme: theme,
                     home: entry.value(),
@@ -500,5 +518,55 @@ void main() {
         },
       );
     }
+
+    testWidgets(
+      'AppShell meets accessibility guidelines across mobile, tablet and desktop breakpoints',
+      (tester) async {
+        for (final size in const [
+          Size(360, 800),
+          Size(800, 900),
+          Size(1280, 900),
+        ]) {
+          tester.view.physicalSize = size;
+          tester.view.devicePixelRatio = 1.0;
+          addTearDown(tester.view.reset);
+
+          final wsChannel = _NoopWsChannel();
+          addTearDown(wsChannel.dispose);
+          final handle = tester.ensureSemantics();
+          try {
+            await tester.pumpWidget(
+              ProviderScope(
+                overrides: buildOverrides(wsChannel),
+                child: MaterialApp(
+                  theme: AppTheme.light(),
+                  home: AppShell(
+                    title: 'DSM Conecta',
+                    currentLocation: '/',
+                    onNavigate: (_) {},
+                    onOpenPrivacy: () {},
+                    onOpenAdmin: () {},
+                    child: const CourseHomeScreen(),
+                  ),
+                ),
+              ),
+            );
+            await tester.pumpAndSettle();
+
+            await expectLater(tester, meetsGuideline(textContrastGuideline));
+            await expectLater(
+              tester,
+              meetsGuideline(androidTapTargetGuideline),
+            );
+            await expectLater(
+              tester,
+              meetsGuideline(labeledTapTargetGuideline),
+            );
+          } finally {
+            handle.dispose();
+          }
+        }
+      },
+    );
   });
 }

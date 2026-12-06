@@ -5,6 +5,7 @@ class MqttConfig {
   final int tcpPort;
   final int wsPort;
   final String wsPath;
+  final String wsScheme;
   final String username;
   final String password;
   final String clientPrefix;
@@ -14,6 +15,7 @@ class MqttConfig {
     this.tcpPort = const int.fromEnvironment('MQTT_TCP_PORT', defaultValue: 1883),
     this.wsPort = const int.fromEnvironment('MQTT_WS_PORT', defaultValue: 9001),
     this.wsPath = const String.fromEnvironment('MQTT_WS_PATH', defaultValue: ''),
+    this.wsScheme = const String.fromEnvironment('MQTT_WS_SCHEME', defaultValue: ''),
     this.username = const String.fromEnvironment('MQTT_USERNAME', defaultValue: 'app_user'),
     this.password = const String.fromEnvironment('MQTT_PASSWORD', defaultValue: 'app_pass_dev'),
     this.clientPrefix = const String.fromEnvironment('MQTT_CLIENT_PREFIX', defaultValue: 'client_app_'),
@@ -33,11 +35,19 @@ class MqttConfig {
 
   String get host => _explicitHost ?? defaultHost;
 
+  String get resolvedWsScheme {
+    final normalized = wsScheme.trim().toLowerCase();
+    if (normalized == 'wss' || normalized == 'ws') {
+      return normalized;
+    }
+    return wsPort == 443 ? 'wss' : 'ws';
+  }
+
   String get wsServerUri {
     final path = wsPath.isNotEmpty
         ? (wsPath.startsWith('/') ? wsPath : '/$wsPath')
         : '';
-    return 'ws://$host$path';
+    return '$resolvedWsScheme://$host$path';
   }
 
   int get port => kIsWeb ? wsPort : tcpPort;

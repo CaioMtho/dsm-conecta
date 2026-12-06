@@ -42,20 +42,32 @@ jobs:
           channel: 'stable'
 
       - name: Build Flutter Web Bundle
+        shell: bash
         env:
           DUCKDNS_DOMAIN: ${{ secrets.DUCKDNS_DOMAIN }}
           OCI_VM_HOST: ${{ secrets.OCI_VM_HOST }}
         run: |
           cd apps/client
           flutter pub get
-          EXTRA_DEFINES=""
+          EXTRA_DEFINES=()
           if [ -n "${DUCKDNS_DOMAIN:-}" ]; then
-            EXTRA_DEFINES="--dart-define=API_BASE_URL=https://${DUCKDNS_DOMAIN} --dart-define=MQTT_HOST=${DUCKDNS_DOMAIN} --dart-define=MQTT_WS_PORT=443 --dart-define=MQTT_WS_PATH=/mqtt"
+            EXTRA_DEFINES+=(
+              "--dart-define=API_BASE_URL=https://${DUCKDNS_DOMAIN}"
+              "--dart-define=MQTT_HOST=${DUCKDNS_DOMAIN}"
+              "--dart-define=MQTT_WS_PORT=443"
+              "--dart-define=MQTT_WS_SCHEME=wss"
+              "--dart-define=MQTT_WS_PATH=/mqtt"
+            )
           elif [ -n "${OCI_VM_HOST:-}" ]; then
-            EXTRA_DEFINES="--dart-define=API_BASE_URL=http://${OCI_VM_HOST} --dart-define=MQTT_HOST=${OCI_VM_HOST} --dart-define=MQTT_WS_PORT=80 --dart-define=MQTT_WS_PATH=/mqtt"
+            EXTRA_DEFINES+=(
+              "--dart-define=API_BASE_URL=http://${OCI_VM_HOST}"
+              "--dart-define=MQTT_HOST=${OCI_VM_HOST}"
+              "--dart-define=MQTT_WS_PORT=80"
+              "--dart-define=MQTT_WS_SCHEME=ws"
+              "--dart-define=MQTT_WS_PATH=/mqtt"
+            )
           fi
-          # shellcheck disable=SC2086
-          flutter build web --release --dart-define-from-file=config/dev.json $EXTRA_DEFINES
+          flutter build web --release --dart-define-from-file=config/dev.json "${EXTRA_DEFINES[@]}"
 
       - name: Prepare Deploy Environment on VM
         uses: appleboy/ssh-action@v1.0.3
@@ -65,8 +77,8 @@ jobs:
           key: ${{ secrets.OCI_SSH_PRIVATE_KEY }}
           script: |
             mkdir -p ~/dsm-conecta/deployments/docker/nginx ~/dsm-conecta/deployments/docker/web
-            rm -rf ~/dsm-conecta/deployments/docker/web/*
             docker rm -f dsm_broker dsm_nginx 2>/dev/null || true
+            find ~/dsm-conecta/deployments/docker/web -mindepth 1 -delete || true
             for path in \
               ~/dsm-conecta/deployments/docker/entrypoint-broker.sh \
               ~/dsm-conecta/deployments/docker/entrypoint-nginx.sh \
@@ -83,7 +95,7 @@ jobs:
           host: ${{ secrets.OCI_VM_HOST }}
           username: ${{ secrets.OCI_VM_USER }}
           key: ${{ secrets.OCI_SSH_PRIVATE_KEY }}
-          source: "deployments/docker-compose.yml,deployments/docker/entrypoint-broker.sh,deployments/docker/entrypoint-nginx.sh,deployments/docker/setup-tls-duckdns.sh,deployments/docker/nginx/*.template,deployments/docker/mosquitto.acl,deployments/docker/mosquitto.conf,deployments/docker/init-timescaledb.sql,deployments/docker/init-aggregates.sql,deployments/docker/init-relational.sql"
+          source: "deployments/docker-compose.yml,deployments/docker/entrypoint-broker.sh,deployments/docker/entrypoint-nginx.sh,deployments/docker/setup-tls-duckdns.sh,deployments/docker/nginx/*.template,deployments/docker/nginx/fallback-index.html,deployments/docker/mosquitto.acl,deployments/docker/mosquitto.conf,deployments/docker/init-timescaledb.sql,deployments/docker/init-aggregates.sql,deployments/docker/init-relational.sql"
           target: "~/dsm-conecta"
           overwrite: true
 
