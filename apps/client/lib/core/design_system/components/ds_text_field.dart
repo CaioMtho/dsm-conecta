@@ -14,6 +14,7 @@ class DsTextField extends StatelessWidget {
   final int? maxLines;
   final FormFieldValidator<String>? validator;
   final ValueChanged<String>? onChanged;
+  final ValueChanged<String>? onFieldSubmitted;
   final TextInputAction? textInputAction;
   final TextInputType? keyboardType;
   final FocusNode? focusNode;
@@ -34,6 +35,7 @@ class DsTextField extends StatelessWidget {
     this.maxLines = 1,
     this.validator,
     this.onChanged,
+    this.onFieldSubmitted,
     this.textInputAction,
     this.keyboardType,
     this.focusNode,
@@ -51,6 +53,7 @@ class DsTextField extends StatelessWidget {
       maxLines: obscureText ? 1 : maxLines,
       validator: validator,
       onChanged: onChanged,
+      onFieldSubmitted: onFieldSubmitted,
       textInputAction: textInputAction,
       keyboardType: keyboardType,
       decoration: InputDecoration(
