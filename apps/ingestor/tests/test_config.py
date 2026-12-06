@@ -9,12 +9,18 @@ def test_config_defaults():
     assert cfg.mqtt_port == 1883
     assert cfg.mqtt_username == "ingestor_user"
     assert cfg.mqtt_password == "ingestor_pass_dev"
-    assert cfg.mqtt_topic == "dsm/prod/#"
+    assert cfg.mqtt_topic == "$share/ingestors/dsm/prod/#"
+    assert cfg.mqtt_protocol_version == 5
     assert cfg.mqtt_qos == 1
     assert cfg.mqtt_keepalive == 60
     assert cfg.mqtt_client_id is None
     assert cfg.mqtt_clean_session is None
     assert cfg.mqtt_max_queued_messages == 1000
+    assert cfg.dedup_cache_max_size == 10000
+    assert cfg.dedup_cache_ttl_seconds == 300.0
+    assert cfg.queue_max_size == 1000
+    assert cfg.batch_size == 100
+    assert cfg.batch_flush_interval_seconds == 0.1
     assert cfg.max_payload_bytes == 65536
     assert cfg.max_log_payload_chars == 4096
     assert cfg.database_url == "postgresql://dsm_user:dsm_password@localhost:5432/dsm_conecta"
@@ -130,6 +136,21 @@ def test_config_fallback_encodes_special_characters_in_dsn():
         {"MQTT_RECONNECT_INITIAL_DELAY": "10", "MQTT_RECONNECT_MAX_DELAY": "5"},
         {"MQTT_RECONNECT_MAX_DELAY": "inf"},
         {"DATABASE_URL": "   "},
+        {"MQTT_PROTOCOL_VERSION": "0"},
+        {"MQTT_PROTOCOL_VERSION": "6"},
+        {"INGESTOR_DEDUP_CACHE_MAX_SIZE": "-1"},
+        {"INGESTOR_DEDUP_CACHE_TTL_SECONDS": "0"},
+        {"INGESTOR_DEDUP_CACHE_TTL_SECONDS": "-5"},
+        {"INGESTOR_DEDUP_CACHE_TTL_SECONDS": "nan"},
+        {"INGESTOR_DEDUP_CACHE_TTL_SECONDS": "inf"},
+        {"INGESTOR_QUEUE_MAX_SIZE": "0"},
+        {"INGESTOR_QUEUE_MAX_SIZE": "-1"},
+        {"INGESTOR_BATCH_SIZE": "0"},
+        {"INGESTOR_BATCH_SIZE": "-1"},
+        {"INGESTOR_BATCH_FLUSH_INTERVAL_SECONDS": "0"},
+        {"INGESTOR_BATCH_FLUSH_INTERVAL_SECONDS": "-0.1"},
+        {"INGESTOR_BATCH_FLUSH_INTERVAL_SECONDS": "nan"},
+        {"INGESTOR_BATCH_FLUSH_INTERVAL_SECONDS": "inf"},
     ],
 )
 def test_config_rejects_invalid_values(env_override: dict[str, str]):
@@ -156,3 +177,23 @@ def test_config_parses_optional_bool_values(raw_value: str, expected: bool | Non
     cfg = IngestorConfig.from_env(env)
 
     assert cfg.mqtt_clean_session is expected
+
+
+def test_config_parses_protocol_dedup_and_batch_env_vars():
+    cfg = IngestorConfig.from_env(
+        {
+            "MQTT_PROTOCOL_VERSION": "4",
+            "INGESTOR_DEDUP_CACHE_MAX_SIZE": "0",
+            "INGESTOR_DEDUP_CACHE_TTL_SECONDS": "45.5",
+            "INGESTOR_QUEUE_MAX_SIZE": "250",
+            "INGESTOR_BATCH_SIZE": "25",
+            "INGESTOR_BATCH_FLUSH_INTERVAL_SECONDS": "0.25",
+        }
+    )
+
+    assert cfg.mqtt_protocol_version == 4
+    assert cfg.dedup_cache_max_size == 0
+    assert cfg.dedup_cache_ttl_seconds == 45.5
+    assert cfg.queue_max_size == 250
+    assert cfg.batch_size == 25
+    assert cfg.batch_flush_interval_seconds == 0.25

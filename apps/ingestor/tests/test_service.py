@@ -157,7 +157,8 @@ async def test_service_connects_subscribes_qos1_and_persists_valid_messages():
             "password": "ingestor_pass_dev",
             "keepalive": 60,
             "identifier": "ingestor-test",
-            "clean_session": False,
+            "protocol": aiomqtt.ProtocolVersion.V5,
+            "clean_start": False,
             "max_queued_incoming_messages": 500,
         }
     ]
@@ -659,3 +660,40 @@ async def test_service_survives_transient_db_timeout_and_connection_drop_during_
     events = [json.loads(line)["event"] for line in stream.getvalue().strip().splitlines()]
     assert events.count("persistence_failed") == 2
     assert events.count("event_persisted") == 1
+
+
+async def test_service_uses_v311_and_clean_session_when_protocol_version_4():
+    config = _make_config(
+        mqtt_protocol_version=4,
+        mqtt_client_id="ingestor-v311",
+        mqtt_clean_session=False,
+    )
+    repo = AsyncMock()
+    logger, _ = _make_json_logger("test.service.v311")
+    stop_event = asyncio.Event()
+
+    async def _insert_and_stop(_event):
+        stop_event.set()
+        return True
+
+    repo.insert_event = AsyncMock(side_effect=_insert_and_stop)
+    fake_client = _FakeMqttClient(messages=[_valid_message(VALID_EVENT_ID_1)], hold_open=True)
+    received_kwargs: list[dict] = []
+
+    def _client_factory(**kwargs):
+        received_kwargs.append(kwargs)
+        return fake_client
+
+    service = IngestorService(
+        config=config,
+        repository=repo,
+        client_factory=_client_factory,
+        logger=logger,
+    )
+
+    await asyncio.wait_for(service.run(stop_event=stop_event), timeout=1.0)
+
+    assert len(received_kwargs) == 1
+    assert received_kwargs[0]["protocol"] == aiomqtt.ProtocolVersion.V311
+    assert received_kwargs[0]["clean_session"] is False
+    assert "clean_start" not in received_kwargs[0]

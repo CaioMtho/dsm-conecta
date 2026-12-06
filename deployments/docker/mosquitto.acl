@@ -6,6 +6,7 @@ topic write dsm/prod/totem/#
 
 user ingestor_user
 topic read dsm/prod/#
+topic read $share/ingestors/dsm/prod/#
 
 user gateway_user
 topic read dsm/prod/#

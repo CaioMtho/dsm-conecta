@@ -402,9 +402,12 @@ async def test_processor_handles_bytearray_and_empty_payloads(
 
 
 async def test_processor_enforces_exact_max_payload_bytes_boundary():
-    raw_str = json.dumps(_valid_payload_dict())
-    raw_bytes = raw_str.encode("utf-8")
+    raw_bytes = json.dumps(_valid_payload_dict()).encode("utf-8")
+    raw_str = json.dumps(
+        _valid_payload_dict(event_id="550e8400-e29b-41d4-a716-446655440001")
+    )
     exact_limit = len(raw_bytes)
+    assert len(raw_str.encode("utf-8")) == exact_limit
 
     repo = AsyncMock()
     repo.insert_event.return_value = True

@@ -1,6 +1,7 @@
 import asyncio
 import json
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Sequence
+from datetime import UTC, datetime
 from typing import Any, Protocol
 from uuid import UUID
 
@@ -13,6 +14,20 @@ VALUES ($1, $2, $3, $4, $5, $6::jsonb)
 ON CONFLICT (event_id, timestamp) DO NOTHING
 """.strip()
 
+INSERT_TELEMETRY_EVENTS_BATCH_SQL = """
+INSERT INTO telemetry_events (event_id, timestamp, session_id, source, category, payload)
+SELECT * FROM UNNEST(
+    $1::uuid[],
+    $2::timestamptz[],
+    $3::uuid[],
+    $4::text[],
+    $5::text[],
+    $6::jsonb[]
+)
+ON CONFLICT (event_id, timestamp) DO NOTHING
+RETURNING event_id, timestamp
+""".strip()
+
 
 class EventRepository(Protocol):
     async def connect(self) -> None: ...
@@ -20,6 +35,10 @@ class EventRepository(Protocol):
     async def close(self) -> None: ...
 
     async def insert_event(self, event: TelemetryEvent) -> bool: ...
+
+    async def insert_events_batch(
+        self, events: Sequence[TelemetryEvent]
+    ) -> list[bool]: ...
 
 
 class TelemetryRepository:
@@ -86,3 +105,56 @@ class TelemetryRepository:
                 serialized_payload,
             )
         return status != "INSERT 0 0"
+
+    async def insert_events_batch(self, events: Sequence[TelemetryEvent]) -> list[bool]:
+        if not events:
+            return []
+        if self._pool is None:
+            raise RuntimeError("Pool de conexões TimescaleDB não foi inicializado.")
+
+        event_ids: list[UUID] = []
+        timestamps: list[datetime] = []
+        session_ids: list[UUID] = []
+        sources: list[str] = []
+        categories: list[str] = []
+        payloads: list[str] = []
+        event_keys: list[tuple[str, datetime]] = []
+
+        for event in events:
+            event_uuid = UUID(event.event_id)
+            payloads.append(
+                json.dumps(
+                    event.payload,
+                    ensure_ascii=False,
+                    allow_nan=False,
+                )
+            )
+            event_ids.append(event_uuid)
+            timestamps.append(event.timestamp)
+            session_ids.append(UUID(event.session_id))
+            sources.append(event.source.value)
+            categories.append(event.category.value)
+            event_keys.append((str(event_uuid), event.timestamp.astimezone(UTC)))
+
+        async with self._pool.acquire() as conn:
+            rows = await conn.fetch(
+                INSERT_TELEMETRY_EVENTS_BATCH_SQL,
+                event_ids,
+                timestamps,
+                session_ids,
+                sources,
+                categories,
+                payloads,
+            )
+
+        inserted_keys = {
+            (str(row["event_id"]), row["timestamp"].astimezone(UTC)) for row in rows
+        }
+        results: list[bool] = []
+        for key in event_keys:
+            if key in inserted_keys:
+                inserted_keys.remove(key)
+                results.append(True)
+            else:
+                results.append(False)
+        return results
