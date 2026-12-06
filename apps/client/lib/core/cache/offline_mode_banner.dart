@@ -71,7 +71,7 @@ class OfflineModeBanner extends StatelessWidget {
                   key: const Key('offline_banner_refresh_button'),
                   label: 'Atualizar',
                   icon: Icons.refresh,
-                  variant: DsButtonVariant.outlined,
+                  variant: DsButtonVariant.secondary,
                   size: DsButtonSize.small,
                   isLoading: isRefreshing,
                   onPressed: onRefresh,

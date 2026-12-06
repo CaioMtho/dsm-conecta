@@ -111,7 +111,7 @@ class ContentCacheStorage {
         isFromCache: false,
         cachedAt: cachedAt,
       );
-    } on NetworkOfflineException {
+    } on NetworkOfflineException catch (offlineError, stackTrace) {
       final entry = await get(key);
       if (entry == null) {
         rethrow;
@@ -125,7 +125,7 @@ class ContentCacheStorage {
         );
       } catch (_) {
         await delete(key);
-        rethrow;
+        Error.throwWithStackTrace(offlineError, stackTrace);
       }
     }
   }

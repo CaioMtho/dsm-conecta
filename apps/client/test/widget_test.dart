@@ -84,6 +84,11 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byType(SettingsScreen), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('btn_regenerate_session')));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(SettingsScreen), findsOneWidget);
   });
 
   testWidgets('applies CPS AppTheme and opens DesignSystemGalleryScreen in debug mode', (

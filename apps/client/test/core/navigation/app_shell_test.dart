@@ -5,6 +5,7 @@ import 'package:client/core/network/mqtt/mqtt_connection_status.dart';
 import 'package:client/core/network/mqtt/mqtt_service.dart';
 import 'package:client/features/status/mqtt_status_icon.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -153,6 +154,48 @@ void main() {
         expect(tester.takeException(), isNull);
       }
       tester.view.reset();
+    });
+
+    testWidgets('supports keyboard Tab focus and Enter activation on NavigationRail', (
+      tester,
+    ) async {
+      String? navigatedTo;
+
+      tester.view.physicalSize = const Size(1280, 800);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      await tester.pumpWidget(
+        buildShell(
+          size: const Size(1280, 800),
+          onNavigate: (path) => navigatedTo = path,
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Tab past AppBar actions into the NavigationRail destinations and activate via Enter.
+      for (var i = 0; i < 12 && navigatedTo == null; i++) {
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+        await tester.pump();
+        final focused = FocusManager.instance.primaryFocus;
+        final focusedWidget = focused?.context?.widget;
+        if (focusedWidget != null &&
+            find
+                .ancestor(
+                  of: find.byWidget(focusedWidget),
+                  matching: find.byType(NavigationRail),
+                )
+                .evaluate()
+                .isNotEmpty) {
+          await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+          await tester.pump();
+          await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+          await tester.pumpAndSettle();
+          break;
+        }
+      }
+
+      expect(navigatedTo, AppRoutes.curriculum);
     });
   });
 }

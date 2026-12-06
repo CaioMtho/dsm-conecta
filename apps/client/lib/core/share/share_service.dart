@@ -25,12 +25,23 @@ class ShareService {
   })  : _nativeShare = nativeShare ?? _defaultNativeShare,
         _clipboardWriter = clipboardWriter ?? _defaultClipboardWriter;
 
+  static ShareParams buildShareParams({
+    required String text,
+    String? subject,
+  }) {
+    return ShareParams(
+      text: text,
+      subject: subject,
+      mailToFallbackEnabled: false,
+    );
+  }
+
   static Future<void> _defaultNativeShare({
     required String text,
     String? subject,
   }) async {
     await SharePlus.instance.share(
-      ShareParams(text: text, subject: subject),
+      buildShareParams(text: text, subject: subject),
     );
   }
 

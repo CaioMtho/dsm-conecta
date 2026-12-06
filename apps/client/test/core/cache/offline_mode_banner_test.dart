@@ -57,5 +57,26 @@ void main() {
 
       expect(tester.takeException(), isNull);
     });
+
+    testWidgets('uses high-contrast secondary DsButton in Dark Mode for WCAG AA compliance', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.dark(),
+          home: Scaffold(
+            body: OfflineModeBanner(
+              cachedAt: DateTime(2026, 12, 6, 14, 5),
+              onRefresh: () {},
+            ),
+          ),
+        ),
+      );
+
+      final button = tester.widget<DsButton>(
+        find.byKey(const Key('offline_banner_refresh_button')),
+      );
+      expect(button.variant, DsButtonVariant.secondary);
+    });
   });
 }

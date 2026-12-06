@@ -99,5 +99,15 @@ void main() {
 
       expect(container.read(shareServiceProvider), isA<ShareService>());
     });
+
+    test('buildShareParams disables mailToFallbackEnabled so Web falls back to clipboard', () {
+      final params = ShareService.buildShareParams(
+        text: 'DSM Conecta',
+        subject: 'Convite',
+      );
+      expect(params.mailToFallbackEnabled, isFalse);
+      expect(params.text, 'DSM Conecta');
+      expect(params.subject, 'Convite');
+    });
   });
 }

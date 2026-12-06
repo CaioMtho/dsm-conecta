@@ -124,5 +124,22 @@ void main() {
       );
       expect(box.get('corrupted'), isNull);
     });
+
+    test('rethrows NetworkOfflineException (not TypeError) when cached data fails parser', () async {
+      await box.put('corrupted_data', <String, dynamic>{
+        'data': 12345,
+        'cached_at': '2026-12-06T15:30:00.000Z',
+      });
+
+      await expectLater(
+        () => storage.fetchWithFallback<String>(
+          key: 'corrupted_data',
+          fetcher: () async => throw const NetworkOfflineException(),
+          parser: (raw) => (raw as Map<dynamic, dynamic>)['title'] as String,
+        ),
+        throwsA(isA<NetworkOfflineException>()),
+      );
+      expect(box.get('corrupted_data'), isNull);
+    });
   });
 }
