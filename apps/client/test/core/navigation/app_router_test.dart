@@ -1,8 +1,11 @@
+import 'dart:async';
+
 import 'package:client/core/cache/cached_result.dart';
 import 'package:client/core/design_system/design_system.dart';
 import 'package:client/core/navigation/app_router.dart';
 import 'package:client/core/navigation/app_routes.dart';
 import 'package:client/core/navigation/telemetry_route_observer.dart';
+import 'package:client/core/network/api/api_config.dart';
 import 'package:client/core/network/mqtt/mqtt_connection_status.dart';
 import 'package:client/core/network/mqtt/mqtt_service.dart';
 import 'package:client/core/privacy/privacy_storage.dart';
@@ -17,6 +20,11 @@ import 'package:client/features/public_content/presentation/events_screen.dart';
 import 'package:client/features/public_content/presentation/project_detail_screen.dart';
 import 'package:client/features/public_content/presentation/projects_screen.dart';
 import 'package:client/features/public_content/presentation/testimonials_screen.dart';
+import 'package:client/features/public_metrics/public_metrics_models.dart';
+import 'package:client/features/public_metrics/public_metrics_notifier.dart';
+import 'package:client/features/public_metrics/public_metrics_repository.dart';
+import 'package:client/features/public_metrics/public_metrics_screen.dart';
+import 'package:client/features/public_metrics/public_metrics_ws_client.dart';
 import 'package:client/features/settings/settings_screen.dart';
 import 'package:client/features/visitor_interactions/data/visitor_interaction_models.dart';
 import 'package:client/features/visitor_interactions/data/visitor_interactions_repository.dart';
@@ -173,6 +181,26 @@ class _StubVisitorInteractionsRepository extends Fake
   }
 }
 
+class _StubPublicMetricsRepository extends Fake
+    implements PublicMetricsRepository {
+  static final DateTime _now = DateTime.utc(2026, 12, 6, 16, 0);
+
+  @override
+  Future<PublicMetricsResponse> fetchPublicMetrics({
+    required MetricsGranularity granularity,
+    DateTime? from,
+    DateTime? to,
+  }) async {
+    return PublicMetricsResponse(
+      granularity: granularity,
+      from: _now.subtract(const Duration(days: 7)),
+      to: _now,
+      privacyPolicy: const PrivacyPolicyMetadata(),
+      items: const [],
+    );
+  }
+}
+
 void main() {
   late SharedPreferences prefs;
 
@@ -198,6 +226,16 @@ void main() {
             ),
             visitorInteractionsRepositoryProvider.overrideWithValue(
               _StubVisitorInteractionsRepository(),
+            ),
+            publicMetricsRepositoryProvider.overrideWithValue(
+              _StubPublicMetricsRepository(),
+            ),
+            publicMetricsWsClientFactoryProvider.overrideWithValue(
+              () => PublicMetricsWsClient(
+                config: const ApiConfig(apiBaseUrl: 'http://localhost:80'),
+                channelFactory: (_) => throw StateError('offline'),
+                timerFactory: (_, _) => Timer(const Duration(hours: 1), () {}),
+              ),
             ),
             mqttConnectionStatusProvider.overrideWith(
               (ref) => Stream.value(MqttConnectionStatus.connected),
@@ -248,6 +286,10 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byType(QuizScreen), findsOneWidget);
 
+      router.go(AppRoutes.publicMetrics);
+      await tester.pumpAndSettle();
+      expect(find.byType(PublicMetricsScreen), findsOneWidget);
+
       router.go(AppRoutes.adminDashboard);
       await tester.pumpAndSettle();
       expect(
@@ -275,6 +317,16 @@ void main() {
             ),
             visitorInteractionsRepositoryProvider.overrideWithValue(
               _StubVisitorInteractionsRepository(),
+            ),
+            publicMetricsRepositoryProvider.overrideWithValue(
+              _StubPublicMetricsRepository(),
+            ),
+            publicMetricsWsClientFactoryProvider.overrideWithValue(
+              () => PublicMetricsWsClient(
+                config: const ApiConfig(apiBaseUrl: 'http://localhost:80'),
+                channelFactory: (_) => throw StateError('offline'),
+                timerFactory: (_, _) => Timer(const Duration(hours: 1), () {}),
+              ),
             ),
             mqttConnectionStatusProvider.overrideWith(
               (ref) => Stream.value(MqttConnectionStatus.connected),
