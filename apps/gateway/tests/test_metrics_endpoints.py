@@ -624,6 +624,36 @@ async def test_export_csv_sanitizes_formula_injection_and_streams(
         assert rows[1][5] == "'@evil"
 
 
+async def test_export_csv_returns_422_before_streaming_when_range_is_invalid(
+    seeded_app,
+    test_settings: GatewaySettings,
+):
+    now = datetime(2026, 12, 5, 18, 0, 0, tzinfo=UTC)
+    seeded_app.dependency_overrides[get_metrics_service] = lambda: MetricsService(
+        repo=FakeMetricsRepo([]), clock=lambda: now
+    )
+
+    transport = ASGITransport(app=seeded_app, raise_app_exceptions=False)
+    async with AsyncClient(transport=transport, base_url="http://testserver") as ac:
+        headers = await _login_headers(
+            ac,
+            test_settings.admin_initial_email,
+            test_settings.admin_initial_password.get_secret_value(),
+        )
+        resp = await ac.get(
+            "/api/v1/admin/metrics/export",
+            params={
+                "format": "csv",
+                "granularity": "hour",
+                "from": (now - timedelta(days=200)).isoformat(),
+                "to": now.isoformat(),
+            },
+            headers=headers,
+        )
+        assert resp.status_code == 422
+        assert resp.json()["code"] == "validation_error"
+
+
 async def test_metrics_repository_applies_defensive_row_limit():
     pool = CapturingPool()
     repo = MetricsRepository(pool, max_rows=500)  # type: ignore[arg-type]
