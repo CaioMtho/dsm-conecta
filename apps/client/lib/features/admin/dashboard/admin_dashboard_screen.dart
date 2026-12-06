@@ -438,7 +438,7 @@ class _RealtimeSection extends StatelessWidget {
         title: 'Aguardando métricas em tempo real',
         leading: Icon(Icons.sensors, color: colorScheme.primary),
         body: Text(
-          'Conectando ao fluxo analítico do Gateway...',
+          'Conectando ao fluxo analítico em tempo real...',
           style: theme.textTheme.bodyMedium,
         ),
       );
@@ -630,7 +630,7 @@ class _TopContentsCard extends StatelessWidget {
             .clamp(1, 1 << 30);
 
     return DsCard.institutional(
-      title: 'Conteúdos Mais Acessados (RF20)',
+      title: 'Conteúdos Mais Acessados',
       subtitle: 'Ranking na janela de ${window.label}',
       leading: Icon(Icons.bar_chart_outlined, color: colorScheme.primary),
       body: items.isEmpty
@@ -718,7 +718,7 @@ class _QuizDistributionCard extends StatelessWidget {
     final entries = distribution.entries.toList(growable: false);
 
     return DsCard.institutional(
-      title: 'Distribuição do Quiz Vocacional (RF21)',
+      title: 'Distribuição do Quiz Vocacional',
       subtitle: 'Perfis predominantes nas respostas recentes',
       leading: Icon(Icons.pie_chart_outline, color: colorScheme.primary),
       body: entries.isEmpty
@@ -804,7 +804,7 @@ class _EventCheckinsCard extends StatelessWidget {
       ..sort((a, b) => b.value.compareTo(a.value));
 
     return DsCard.institutional(
-      title: 'Presenças por Evento (RF19)',
+      title: 'Presenças por Evento',
       subtitle: 'Check-ins validados por evento institucional',
       leading: Icon(Icons.event_available_outlined, color: colorScheme.primary),
       body: entries.isEmpty
@@ -882,7 +882,7 @@ class _HistoricalAndExportSection extends StatelessWidget {
       children: [
         DsCard.institutional(
           title: 'Série Histórica de Interações',
-          subtitle: 'Agregação contínua no TimescaleDB (por hora ou por dia)',
+          subtitle: 'Agregação contínua de métricas (por hora ou por dia)',
           leading: Icon(Icons.show_chart, color: colorScheme.primary),
           body: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1016,7 +1016,7 @@ class _HistoricalAndExportSection extends StatelessWidget {
         ),
         const SizedBox(height: AppSpacing.md),
         DsCard.institutional(
-          title: 'Exportação de Métricas Agregadas (RF24)',
+          title: 'Exportação de Métricas Agregadas',
           subtitle:
               'Exporta os dados agregados respeitando granularidade e período ativos.',
           leading: Icon(Icons.download_outlined, color: colorScheme.primary),
@@ -1026,7 +1026,7 @@ class _HistoricalAndExportSection extends StatelessWidget {
               SwitchListTile(
                 key: const Key('export_public_only_switch'),
                 contentPadding: EdgeInsets.zero,
-                title: const Text('Apenas dados públicos anonimizados (RN08)'),
+                title: const Text('Apenas dados públicos anonimizados'),
                 subtitle: const Text(
                   'Aplica o corte mínimo de anonimização antes da exportação.',
                 ),

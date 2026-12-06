@@ -124,7 +124,7 @@ class AdminScaffold extends ConsumerWidget {
             onDestinationSelected: (index) {
               final dest = destinations[index];
               if (dest.route != currentRoute) {
-                context.go(dest.route);
+                GoRouter.maybeOf(context)?.go(dest.route);
               }
             },
             destinations: [

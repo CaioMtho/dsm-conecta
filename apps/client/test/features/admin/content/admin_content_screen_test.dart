@@ -5,6 +5,7 @@ import 'package:client/features/admin/auth/auth_notifier.dart';
 import 'package:client/features/admin/auth/auth_repository.dart';
 import 'package:client/features/admin/auth/token_storage.dart';
 import 'package:client/features/admin/content/admin_content_models.dart';
+import 'package:client/features/admin/content/admin_content_notifier.dart';
 import 'package:client/features/admin/content/admin_content_repository.dart';
 import 'package:client/features/admin/content/admin_content_screen.dart';
 import 'package:flutter/material.dart';
@@ -438,7 +439,7 @@ void main() {
           status: ContentStatus.publicado,
           audit: AdminAuditFields(
             createdBy: 'Editor DSM',
-            approvedBy: 'Coordenação DSM',
+            approvedBy: '550e8400-e29b-41d4-a716-446655440000',
             approvedAt: DateTime.utc(2026, 12, 1, 14, 30),
             createdAt: DateTime.utc(2026, 11, 20, 10, 0),
             updatedAt: DateTime.utc(2026, 12, 1, 14, 30),
@@ -503,7 +504,8 @@ void main() {
         find.byKey(const Key('delete_content_button_c-pending')),
         findsOneWidget,
       );
-      expect(find.textContaining('Coordenação DSM'), findsWidgets);
+      expect(find.textContaining('Aprovado pela coordenação em'), findsOneWidget);
+      expect(find.textContaining('550e8400'), findsNothing);
     },
   );
 
@@ -596,7 +598,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Feira Tecnológica DSM'), findsOneWidget);
-      expect(find.textContaining('DSM-EVENT-2026-TOKEN'), findsOneWidget);
+      expect(find.text('Código QR: DSM-EVENT-2026-TOKEN'), findsOneWidget);
 
       await tester.tap(find.byKey(const Key('event_qr_button_evt-1')));
       await tester.pumpAndSettle();
@@ -648,7 +650,13 @@ void main() {
         '-200.0',
       );
 
-      expect(find.text('Raio padrão do servidor: 150 m'), findsOneWidget);
+      expect(find.byKey(const Key('event_radius_meters_field')), findsNothing);
+      expect(
+        find.text(
+          'Quando informadas as coordenadas, a validação de presença utiliza o raio institucional padrão de 150 m.',
+        ),
+        findsOneWidget,
+      );
 
       await tester.tap(find.byKey(const Key('content_form_save_button')));
       await tester.pumpAndSettle();
@@ -868,4 +876,168 @@ void main() {
       expect(find.text('DSM Publicado'), findsOneWidget);
     },
   );
+
+  testWidgets(
+    'event form validates latitude and longitude as a pair',
+    (tester) async {
+      final repo = _FakeAdminContentRepository();
+      await pumpScreen(tester, user: _coordinatorUser(), repository: repo);
+
+      await tester.tap(find.byKey(const Key('resource_chip_events')));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const Key('new_content_button')));
+      await tester.pumpAndSettle();
+
+      await tester.enterText(
+        find.byKey(const Key('event_title_field')),
+        'Workshop Geo',
+      );
+      await tester.enterText(
+        find.byKey(const Key('event_description_field')),
+        'Oficina',
+      );
+      await tester.enterText(
+        find.byKey(const Key('event_location_field')),
+        'Lab 02',
+      );
+      await tester.enterText(
+        find.byKey(const Key('event_starts_at_field')),
+        '2026-12-10 14:00',
+      );
+      await tester.enterText(
+        find.byKey(const Key('event_ends_at_field')),
+        '2026-12-10 18:00',
+      );
+      await tester.enterText(
+        find.byKey(const Key('event_latitude_field')),
+        '-23.5505',
+      );
+
+      await tester.tap(find.byKey(const Key('content_form_save_button')));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Informe latitude e longitude juntas.'), findsOneWidget);
+      expect(repo.createdEvents, isEmpty);
+
+      await tester.enterText(
+        find.byKey(const Key('event_latitude_field')),
+        '',
+      );
+      await tester.enterText(
+        find.byKey(const Key('event_longitude_field')),
+        '-46.6333',
+      );
+
+      await tester.tap(find.byKey(const Key('content_form_save_button')));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Informe latitude e longitude juntas.'), findsOneWidget);
+      expect(repo.createdEvents, isEmpty);
+    },
+  );
+
+  testWidgets(
+    'course slug, curriculum workload and quiz weights validate labels and upper bounds',
+    (tester) async {
+      final repo = _FakeAdminContentRepository();
+      await pumpScreen(tester, user: _coordinatorUser(), repository: repo);
+
+      await tester.tap(find.byKey(const Key('new_content_button')));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Identificador na URL'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('content_form_save_button')));
+      await tester.pumpAndSettle();
+      expect(find.text('Informe o identificador na URL.'), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('content_form_cancel_button')));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const Key('resource_chip_curriculum')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('new_content_button')));
+      await tester.pumpAndSettle();
+
+      await tester.enterText(
+        find.byKey(const Key('curriculum_workload_field')),
+        '40000',
+      );
+      await tester.tap(find.byKey(const Key('content_form_save_button')));
+      await tester.pumpAndSettle();
+      expect(find.text('Valor máximo: 32767.'), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('content_form_cancel_button')));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const Key('resource_chip_quizQuestions')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('new_content_button')));
+      await tester.pumpAndSettle();
+
+      final wFrontend0 = find.byKey(const Key('quiz_option_weight_frontend_0'));
+      await tester.ensureVisible(wFrontend0);
+      await tester.enterText(wFrontend0, '40000');
+      await tester.tap(find.byKey(const Key('content_form_save_button')));
+      await tester.pumpAndSettle();
+      expect(find.text('Valor máximo: 32767'), findsOneWidget);
+    },
+  );
+
+  test(
+    'AdminContentNotifier.updateStatus steps back offset on orphan filtered page and load handles dual errors',
+    () async {
+      final repo = _FakeAdminContentRepository()
+        ..courses = [
+          for (var i = 1; i <= 21; i++)
+            AdminCourseInfo(
+              id: 'c-$i',
+              status: ContentStatus.pendenteAprovacao,
+              slug: 'dsm-$i',
+              title: 'Curso $i',
+              summary: 'Resumo $i',
+              graduateProfile: 'Perfil $i',
+              durationSemesters: 6,
+            ),
+        ];
+
+      final notifier = AdminContentNotifier(repository: repo);
+      await notifier.selectStatusFilter(ContentStatus.pendenteAprovacao);
+      await notifier.nextPage();
+
+      expect(notifier.state.offset, 20);
+      expect(notifier.state.items, hasLength(1));
+
+      final ok = await notifier.updateStatus('c-21', ContentStatus.publicado);
+      expect(ok, isTrue);
+      expect(notifier.state.offset, 0);
+      expect(notifier.state.items, hasLength(20));
+
+      final failingRepo = _FailingAdminContentRepository();
+      final failingNotifier = AdminContentNotifier(repository: failingRepo);
+      await failingNotifier.load();
+      expect(failingNotifier.state.isLoading, isFalse);
+      expect(
+        failingNotifier.state.errorMessage,
+        'Não foi possível carregar o conteúdo.',
+      );
+    },
+  );
+}
+
+class _FailingAdminContentRepository extends _FakeAdminContentRepository {
+  @override
+  Future<AdminPage<AdminCourseInfo>> listCourses({
+    ContentStatus? status,
+    int limit = 20,
+    int offset = 0,
+  }) async {
+    throw Exception('page failure');
+  }
+
+  @override
+  Future<int> countPendingApproval(AdminContentResource resource) async {
+    await Future<void>.delayed(Duration.zero);
+    throw Exception('pending failure');
+  }
 }

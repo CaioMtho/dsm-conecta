@@ -241,6 +241,9 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Dashboard Analítico'), findsOneWidget);
+      expect(find.text('Conteúdos Mais Acessados'), findsOneWidget);
+      expect(find.text('Distribuição do Quiz Vocacional'), findsOneWidget);
+      expect(find.text('Presenças por Evento'), findsOneWidget);
       expect(find.text('Ao vivo'), findsOneWidget);
       expect(find.text('Coordenador'), findsOneWidget);
       expect(find.text('24'), findsOneWidget);
@@ -282,6 +285,12 @@ void main() {
       await tester.tap(find.byKey(const Key('dashboard_tab_historical')));
       await tester.pumpAndSettle();
 
+      expect(
+        find.text('Agregação contínua de métricas (por hora ou por dia)'),
+        findsOneWidget,
+      );
+      expect(find.text('Exportação de Métricas Agregadas'), findsOneWidget);
+      expect(find.text('Apenas dados públicos anonimizados'), findsOneWidget);
       expect(find.byType(LineChart), findsOneWidget);
 
       await tester.tap(find.byKey(const Key('export_public_only_switch')));

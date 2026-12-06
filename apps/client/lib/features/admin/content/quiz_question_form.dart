@@ -156,7 +156,11 @@ class _QuizQuestionFormDialogState extends State<QuizQuestionFormDialog> {
     });
   }
 
-  String? _validateNonNegativeInt(String? raw, {bool requiredField = true}) {
+  String? _validateNonNegativeInt(
+    String? raw, {
+    bool requiredField = true,
+    int? max,
+  }) {
     final trimmed = raw?.trim() ?? '';
     if (trimmed.isEmpty) {
       return requiredField ? 'Obrigatório' : null;
@@ -164,6 +168,9 @@ class _QuizQuestionFormDialogState extends State<QuizQuestionFormDialog> {
     final parsed = int.tryParse(trimmed);
     if (parsed == null || parsed < 0) {
       return 'Informe um inteiro >= 0';
+    }
+    if (max != null && parsed > max) {
+      return 'Valor máximo: $max';
     }
     return null;
   }
@@ -508,7 +515,7 @@ class _QuizQuestionFormDialogState extends State<QuizQuestionFormDialog> {
                       label: 'Peso Frontend / Mobile',
                       keyboardType: TextInputType.number,
                       enabled: !_isSaving,
-                      validator: (v) => _validateNonNegativeInt(v),
+                      validator: (v) => _validateNonNegativeInt(v, max: 32767),
                     ),
                   ),
                   SizedBox(
@@ -519,7 +526,7 @@ class _QuizQuestionFormDialogState extends State<QuizQuestionFormDialog> {
                       label: 'Peso Backend / Dados',
                       keyboardType: TextInputType.number,
                       enabled: !_isSaving,
-                      validator: (v) => _validateNonNegativeInt(v),
+                      validator: (v) => _validateNonNegativeInt(v, max: 32767),
                     ),
                   ),
                   SizedBox(
@@ -530,7 +537,7 @@ class _QuizQuestionFormDialogState extends State<QuizQuestionFormDialog> {
                       label: 'Peso Infra / IoT',
                       keyboardType: TextInputType.number,
                       enabled: !_isSaving,
-                      validator: (v) => _validateNonNegativeInt(v),
+                      validator: (v) => _validateNonNegativeInt(v, max: 32767),
                     ),
                   ),
                   SizedBox(
@@ -541,7 +548,7 @@ class _QuizQuestionFormDialogState extends State<QuizQuestionFormDialog> {
                       label: 'Peso Fullstack',
                       keyboardType: TextInputType.number,
                       enabled: !_isSaving,
-                      validator: (v) => _validateNonNegativeInt(v),
+                      validator: (v) => _validateNonNegativeInt(v, max: 32767),
                     ),
                   ),
                 ],

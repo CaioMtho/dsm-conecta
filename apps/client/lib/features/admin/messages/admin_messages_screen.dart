@@ -9,6 +9,11 @@ import 'admin_messages_notifier.dart';
 class AdminMessagesScreen extends ConsumerWidget {
   const AdminMessagesScreen({super.key});
 
+  String _formatDate(DateTime dt) {
+    final local = dt.toLocal();
+    return '${local.day.toString().padLeft(2, '0')}/${local.month.toString().padLeft(2, '0')}/${local.year} ${local.hour.toString().padLeft(2, '0')}:${local.minute.toString().padLeft(2, '0')}';
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final state = ref.watch(adminMessagesNotifierProvider);
@@ -18,17 +23,31 @@ class AdminMessagesScreen extends ConsumerWidget {
 
     ref.listen(adminMessagesNotifierProvider, (previous, next) {
       if (next.feedbackMessage != null && next.feedbackMessage != previous?.feedbackMessage) {
-        ScaffoldMessenger.of(context).showSnackBar(
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(
           SnackBar(
-            content: Text(next.feedbackMessage!),
+            content: Text(
+              next.feedbackMessage!,
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: colorScheme.onPrimary,
+              ),
+            ),
             backgroundColor: colorScheme.primary,
           ),
         );
       }
       if (next.errorMessage != null && next.errorMessage != previous?.errorMessage) {
-        ScaffoldMessenger.of(context).showSnackBar(
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(
           SnackBar(
-            content: Text(next.errorMessage!),
+            content: Text(
+              next.errorMessage!,
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: colorScheme.onError,
+              ),
+            ),
             backgroundColor: colorScheme.error,
           ),
         );
@@ -69,7 +88,7 @@ class AdminMessagesScreen extends ConsumerWidget {
                   child: Column(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      Icon(Icons.inbox_outlined, size: 48, color: colorScheme.outline),
+                      Icon(Icons.inbox_outlined, size: 48, color: colorScheme.onSurfaceVariant),
                       const SizedBox(height: AppSpacing.md),
                       Text(
                         'Nenhuma dúvida encontrada.',
@@ -97,7 +116,7 @@ class AdminMessagesScreen extends ConsumerWidget {
                 itemBuilder: (context, index) {
                   final msg = state.items[index];
                   final isUpdating = state.updatingIds.contains(msg.id);
-                  final formattedDate = '${msg.createdAt.toLocal().day.toString().padLeft(2, '0')}/${msg.createdAt.toLocal().month.toString().padLeft(2, '0')}/${msg.createdAt.toLocal().year} ${msg.createdAt.toLocal().hour.toString().padLeft(2, '0')}:${msg.createdAt.toLocal().minute.toString().padLeft(2, '0')}';
+                  final formattedDate = _formatDate(msg.createdAt);
                   final senderText = msg.senderName != null && msg.senderEmail != null
                       ? '${msg.senderName} • ${msg.senderEmail}'
                       : (msg.senderName ?? msg.senderEmail ?? 'Visitante anônimo');
@@ -139,15 +158,15 @@ class AdminMessagesScreen extends ConsumerWidget {
                           Text(
                             'Enviado em $formattedDate',
                             style: theme.textTheme.bodySmall?.copyWith(
-                              color: colorScheme.outline,
+                              color: colorScheme.onSurfaceVariant,
                             ),
                           ),
                           if (msg.isResolved && msg.resolvedAt != null) ...[
                             const SizedBox(height: AppSpacing.xs),
                             Text(
-                              'Resolvido em ${msg.resolvedAt!.toLocal().day.toString().padLeft(2, '0')}/${msg.resolvedAt!.toLocal().month.toString().padLeft(2, '0')}/${msg.resolvedAt!.toLocal().year} ${msg.resolvedAt!.toLocal().hour.toString().padLeft(2, '0')}:${msg.resolvedAt!.toLocal().minute.toString().padLeft(2, '0')}${msg.resolvedBy != null ? ' por ${msg.resolvedBy}' : ''}',
+                              'Resolvida em ${_formatDate(msg.resolvedAt!)}',
                               style: theme.textTheme.bodySmall?.copyWith(
-                                color: colorScheme.outline,
+                                color: colorScheme.onSurfaceVariant,
                               ),
                             ),
                           ],
@@ -179,22 +198,23 @@ class AdminMessagesScreen extends ConsumerWidget {
           if (state.total > state.limit)
             Padding(
               padding: const EdgeInsets.all(AppSpacing.md),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.center,
+              child: Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: AppSpacing.sm,
+                runSpacing: AppSpacing.sm,
                 children: [
                   DsButton(
                     label: 'Anterior',
                     variant: DsButtonVariant.outlined,
                     onPressed: state.hasPrevious && !state.isLoading ? notifier.previousPage : null,
                   ),
-                  const SizedBox(width: AppSpacing.md),
                   Text(
                     'Página ${(state.offset ~/ state.limit) + 1} de ${((state.total - 1) ~/ state.limit) + 1}',
                     style: theme.textTheme.bodyMedium?.copyWith(
                       color: colorScheme.onSurface,
                     ),
                   ),
-                  const SizedBox(width: AppSpacing.md),
                   DsButton(
                     label: 'Próxima',
                     variant: DsButtonVariant.outlined,

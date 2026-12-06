@@ -21,28 +21,41 @@ class _AdminUsersScreenState extends ConsumerState<AdminUsersScreen> {
   void initState() {
     super.initState();
     Future.microtask(() {
-      ref.read(adminUsersNotifierProvider.notifier).load();
+      if (mounted && ref.read(authNotifierProvider).isCoordinator) {
+        ref.read(adminUsersNotifierProvider.notifier).load();
+      }
     });
   }
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
     final authState = ref.watch(authNotifierProvider);
     final isCoordinator = authState.isCoordinator;
     final currentUser = authState.user;
     final usersState = ref.watch(adminUsersNotifierProvider);
 
     ref.listen<AdminUsersState>(adminUsersNotifierProvider, (previous, next) {
-      if (next.errorMessage != null && next.errorMessage != previous?.errorMessage) {
+      if (next.errorMessage != null &&
+          next.errorMessage != previous?.errorMessage) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text(next.errorMessage!),
-            backgroundColor: Theme.of(context).colorScheme.error,
+            content: Text(
+              next.errorMessage!,
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: colorScheme.onError,
+              ),
+            ),
+            backgroundColor: colorScheme.error,
           ),
         );
-      } else if (next.feedbackMessage != null && next.feedbackMessage != previous?.feedbackMessage) {
+      } else if (next.feedbackMessage != null &&
+          next.feedbackMessage != previous?.feedbackMessage) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(next.feedbackMessage!)),
+          SnackBar(
+            content: Text(next.feedbackMessage!),
+          ),
         );
       }
     });
@@ -56,17 +69,10 @@ class _AdminUsersScreenState extends ConsumerState<AdminUsersScreen> {
           IconButton(
             tooltip: 'Atualizar',
             icon: const Icon(Icons.refresh),
-            onPressed: () => ref.read(adminUsersNotifierProvider.notifier).load(),
+            onPressed: () =>
+                ref.read(adminUsersNotifierProvider.notifier).load(),
           ),
       ],
-      floatingActionButton: isCoordinator
-          ? FloatingActionButton.extended(
-              key: const Key('new_admin_user_button'),
-              onPressed: () => _showUserDialog(context),
-              icon: const Icon(Icons.person_add),
-              label: const Text('Novo usuário'),
-            )
-          : null,
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(AppSpacing.lg),
         child: Column(
@@ -81,20 +87,20 @@ class _AdminUsersScreenState extends ConsumerState<AdminUsersScreen> {
                       Icon(
                         Icons.lock_outline,
                         size: 48,
-                        color: Theme.of(context).colorScheme.error,
+                        color: colorScheme.error,
                       ),
                       const SizedBox(height: AppSpacing.md),
                       Text(
                         'Acesso restrito à coordenação.',
-                        style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                              fontWeight: FontWeight.bold,
-                            ),
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.bold,
+                        ),
                         textAlign: TextAlign.center,
                       ),
                       const SizedBox(height: AppSpacing.sm),
                       Text(
                         'Apenas usuários com papel de coordenador podem visualizar e gerenciar contas administrativas.',
-                        style: Theme.of(context).textTheme.bodyMedium,
+                        style: theme.textTheme.bodyMedium,
                         textAlign: TextAlign.center,
                       ),
                     ],
@@ -102,6 +108,27 @@ class _AdminUsersScreenState extends ConsumerState<AdminUsersScreen> {
                 ),
               ),
             ] else ...[
+              Wrap(
+                spacing: AppSpacing.md,
+                runSpacing: AppSpacing.sm,
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  Text(
+                    'Contas administrativas',
+                    style: theme.textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  DsButton(
+                    key: const Key('new_admin_user_button'),
+                    label: 'Novo usuário',
+                    icon: Icons.person_add,
+                    onPressed: () => _showUserDialog(context),
+                  ),
+                ],
+              ),
+              const SizedBox(height: AppSpacing.md),
               if (usersState.isLoading && usersState.items.isEmpty)
                 const Center(
                   child: Padding(
@@ -116,7 +143,7 @@ class _AdminUsersScreenState extends ConsumerState<AdminUsersScreen> {
                     child: Text(
                       'Nenhum usuário cadastrado.',
                       textAlign: TextAlign.center,
-                      style: Theme.of(context).textTheme.bodyLarge,
+                      style: theme.textTheme.bodyLarge,
                     ),
                   ),
                 )
@@ -125,12 +152,17 @@ class _AdminUsersScreenState extends ConsumerState<AdminUsersScreen> {
                   shrinkWrap: true,
                   physics: const NeverScrollableScrollPhysics(),
                   itemCount: usersState.items.length,
-                  separatorBuilder: (context, index) => const SizedBox(height: AppSpacing.md),
+                  separatorBuilder: (context, index) =>
+                      const SizedBox(height: AppSpacing.md),
                   itemBuilder: (context, index) {
                     final user = usersState.items[index];
-                    final isSelf = currentUser != null && user.id == currentUser.id;
-                    final roleTone = user.isCoordinator ? DsBadgeTone.info : DsBadgeTone.neutral;
-                    final statusTone = user.isActive ? DsBadgeTone.success : DsBadgeTone.error;
+                    final isSelf =
+                        currentUser != null && user.id == currentUser.id;
+                    final roleTone = user.isCoordinator
+                        ? DsBadgeTone.info
+                        : DsBadgeTone.neutral;
+                    final statusTone =
+                        user.isActive ? DsBadgeTone.success : DsBadgeTone.error;
 
                     return DsCard(
                       child: Padding(
@@ -140,79 +172,89 @@ class _AdminUsersScreenState extends ConsumerState<AdminUsersScreen> {
                           children: [
                             Text(
                               user.name,
-                              style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                                    fontWeight: FontWeight.bold,
-                                  ),
+                              style: theme.textTheme.titleMedium?.copyWith(
+                                fontWeight: FontWeight.bold,
+                              ),
                             ),
                             const SizedBox(height: AppSpacing.xs),
-                            Row(
+                            Wrap(
+                              spacing: AppSpacing.sm,
+                              runSpacing: AppSpacing.xs,
+                              crossAxisAlignment: WrapCrossAlignment.center,
                               children: [
-                                Expanded(
-                                  child: Text(
-                                    user.email,
-                                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                                          color: Theme.of(context).colorScheme.onSurfaceVariant,
-                                        ),
+                                Text(
+                                  user.email,
+                                  style: theme.textTheme.bodyMedium?.copyWith(
+                                    color: colorScheme.onSurfaceVariant,
                                   ),
                                 ),
-                                Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    if (isSelf) ...[
-                                      const DsBadge(
-                                        label: 'Sua conta',
-                                        tone: DsBadgeTone.info,
-                                      ),
-                                      const SizedBox(width: AppSpacing.xs),
-                                    ],
-                                    DsBadge(
-                                      label: user.role.label,
-                                      tone: roleTone,
-                                    ),
-                                    const SizedBox(width: AppSpacing.xs),
-                                    DsBadge(
-                                      label: user.isActive ? 'Ativo' : 'Inativo',
-                                      tone: statusTone,
-                                    ),
-                                  ],
+                                if (isSelf)
+                                  const DsBadge(
+                                    label: 'Sua conta',
+                                    tone: DsBadgeTone.info,
+                                  ),
+                                DsBadge(
+                                  label: user.role.label,
+                                  tone: roleTone,
+                                ),
+                                DsBadge(
+                                  label: user.isActive ? 'Ativo' : 'Inativo',
+                                  tone: statusTone,
                                 ),
                               ],
                             ),
                             const SizedBox(height: AppSpacing.md),
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.end,
-                              children: [
-                                TextButton.icon(
-                                  onPressed: () => _showUserDialog(context, userToEdit: user),
-                                  icon: const Icon(Icons.edit_outlined, size: 18),
-                                  label: const Text('Editar'),
-                                ),
-                                const SizedBox(width: AppSpacing.sm),
-                                Tooltip(
-                                  message: isSelf
-                                      ? 'Não é possível desativar a própria conta'
-                                      : (user.isActive ? 'Desativar usuário' : 'Ativar usuário'),
-                                  child: TextButton.icon(
-                                    key: Key('toggle_user_active_${user.id}'),
-                                    onPressed: isSelf
-                                        ? null
-                                        : () async {
-                                            final updatedActive = !user.isActive;
-                                            await ref
-                                                .read(adminUsersNotifierProvider.notifier)
-                                                .updateUser(
-                                                  user.id,
-                                                  AdminUserUpdateRequest(isActive: updatedActive),
-                                                );
-                                          },
-                                    icon: Icon(
-                                      user.isActive ? Icons.block : Icons.check_circle_outline,
-                                      size: 18,
-                                    ),
-                                    label: Text(user.isActive ? 'Desativar' : 'Ativar'),
+                            SizedBox(
+                              width: double.infinity,
+                              child: Wrap(
+                                alignment: WrapAlignment.end,
+                                spacing: AppSpacing.sm,
+                                runSpacing: AppSpacing.xs,
+                                children: [
+                                  DsButton(
+                                    key: Key('edit_user_${user.id}'),
+                                    label: 'Editar',
+                                    icon: Icons.edit_outlined,
+                                    variant: DsButtonVariant.text,
+                                    size: DsButtonSize.small,
+                                    onPressed: () =>
+                                        _showUserDialog(context, userToEdit: user),
                                   ),
-                                ),
-                              ],
+                                  Tooltip(
+                                    message: isSelf
+                                        ? 'Não é possível desativar a própria conta'
+                                        : (user.isActive
+                                            ? 'Desativar usuário'
+                                            : 'Ativar usuário'),
+                                    child: DsButton(
+                                      key: Key('toggle_user_active_${user.id}'),
+                                      label:
+                                          user.isActive ? 'Desativar' : 'Ativar',
+                                      icon: user.isActive
+                                          ? Icons.block
+                                          : Icons.check_circle_outline,
+                                      variant: DsButtonVariant.text,
+                                      size: DsButtonSize.small,
+                                      isDestructive: user.isActive && !isSelf,
+                                      onPressed: isSelf
+                                          ? null
+                                          : () async {
+                                              await ref
+                                                  .read(
+                                                    adminUsersNotifierProvider
+                                                        .notifier,
+                                                  )
+                                                  .updateUser(
+                                                    user.id,
+                                                    AdminUserUpdateRequest(
+                                                      isActive: !user.isActive,
+                                                    ),
+                                                  );
+                                            },
+                                    ),
+                                  ),
+                                ],
+                              ),
                             ),
                           ],
                         ),
@@ -229,24 +271,34 @@ class _AdminUsersScreenState extends ConsumerState<AdminUsersScreen> {
                   children: [
                     Text(
                       'Total: ${usersState.total} usuários',
-                      style: Theme.of(context).textTheme.bodyMedium,
+                      style: theme.textTheme.bodyMedium,
                     ),
-                    Row(
-                      mainAxisSize: MainAxisSize.min,
+                    Wrap(
+                      spacing: AppSpacing.sm,
+                      runSpacing: AppSpacing.sm,
                       children: [
-                        OutlinedButton(
-                          onPressed: usersState.offset > 0 && !usersState.isLoading
-                              ? () => ref.read(adminUsersNotifierProvider.notifier).previousPage()
-                              : null,
-                          child: const Text('Anterior'),
+                        DsButton(
+                          label: 'Anterior',
+                          variant: DsButtonVariant.outlined,
+                          size: DsButtonSize.small,
+                          onPressed:
+                              usersState.offset > 0 && !usersState.isLoading
+                                  ? () => ref
+                                      .read(adminUsersNotifierProvider.notifier)
+                                      .previousPage()
+                                  : null,
                         ),
-                        const SizedBox(width: AppSpacing.md),
-                        OutlinedButton(
-                          onPressed: (usersState.offset + usersState.limit < usersState.total) &&
+                        DsButton(
+                          label: 'Próxima',
+                          variant: DsButtonVariant.outlined,
+                          size: DsButtonSize.small,
+                          onPressed: (usersState.offset + usersState.limit <
+                                      usersState.total) &&
                                   !usersState.isLoading
-                              ? () => ref.read(adminUsersNotifierProvider.notifier).nextPage()
+                              ? () => ref
+                                  .read(adminUsersNotifierProvider.notifier)
+                                  .nextPage()
                               : null,
-                          child: const Text('Próxima'),
                         ),
                       ],
                     ),
@@ -261,149 +313,221 @@ class _AdminUsersScreenState extends ConsumerState<AdminUsersScreen> {
   }
 
   void _showUserDialog(BuildContext context, {AdminManagedUser? userToEdit}) {
-    final isEditing = userToEdit != null;
-    final formKey = GlobalKey<FormState>();
-    final nameController = TextEditingController(text: userToEdit?.name ?? '');
-    final emailController = TextEditingController(text: userToEdit?.email ?? '');
-    final passwordController = TextEditingController();
-    AdminRole selectedRole = userToEdit?.role ?? AdminRole.editor;
-    bool isActive = userToEdit?.isActive ?? true;
-
     showDialog<void>(
       context: context,
-      builder: (BuildContext dialogContext) {
-        return StatefulBuilder(
-          builder: (context, setDialogState) {
-            return AlertDialog(
-              title: Text(isEditing ? 'Editar Usuário' : 'Novo Usuário Administrativo'),
-              content: SizedBox(
-                width: 400,
-                child: Form(
-                  key: formKey,
-                  child: SingleChildScrollView(
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        DsTextField(
-                          controller: nameController,
-                          label: 'Nome Completo',
-                          validator: (v) => v == null || v.trim().isEmpty ? 'Informe o nome' : null,
-                        ),
-                        const SizedBox(height: AppSpacing.md),
-                        DsTextField(
-                          controller: emailController,
-                          label: 'E-mail',
-                          enabled: !isEditing,
-                          validator: (v) {
-                            if (v == null || v.trim().isEmpty) return 'Informe o e-mail';
-                            if (!v.contains('@')) return 'E-mail inválido';
-                            return null;
-                          },
-                        ),
-                        const SizedBox(height: AppSpacing.md),
-                        DsTextField(
-                          controller: passwordController,
-                          label: isEditing ? 'Nova Senha (opcional)' : 'Senha (mín. 8 caracteres)',
-                          obscureText: true,
-                          validator: (v) {
-                            if (!isEditing && (v == null || v.length < 8)) {
-                              return 'A senha deve ter pelo menos 8 caracteres';
-                            }
-                            if (isEditing && v != null && v.isNotEmpty && v.length < 8) {
-                              return 'A senha deve ter pelo menos 8 caracteres';
-                            }
-                            return null;
-                          },
-                        ),
-                        const SizedBox(height: AppSpacing.md),
-                        DropdownButtonFormField<AdminRole>(
-                          initialValue: selectedRole,
-                          decoration: const InputDecoration(
-                            labelText: 'Papel Administrativo',
-                            border: OutlineInputBorder(),
-                          ),
-                          items: const [
-                            DropdownMenuItem(
-                              value: AdminRole.editor,
-                              child: Text('Editor'),
-                            ),
-                            DropdownMenuItem(
-                              value: AdminRole.coordenador,
-                              child: Text('Coordenador'),
-                            ),
-                          ],
-                          onChanged: (val) {
-                            if (val != null) {
-                              setDialogState(() => selectedRole = val);
-                            }
-                          },
-                        ),
-                        if (isEditing) ...[
-                          const SizedBox(height: AppSpacing.md),
-                          SwitchListTile(
-                            title: const Text('Usuário Ativo'),
-                            value: isActive,
-                            onChanged: (val) {
-                              setDialogState(() => isActive = val);
-                            },
-                          ),
-                        ],
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-              actions: [
-                TextButton(
-                  onPressed: () => Navigator.of(dialogContext).pop(),
-                  child: const Text('Cancelar'),
-                ),
-                Consumer(
-                  builder: (context, ref, _) {
-                    final isSubmitting = ref.watch(adminUsersNotifierProvider).isSubmitting;
-                    return DsButton(
-                      label: isSubmitting ? 'Salvando...' : 'Salvar',
-                      onPressed: isSubmitting
-                          ? null
-                          : () async {
-                              if (formKey.currentState?.validate() ?? false) {
-                                final notifier = ref.read(adminUsersNotifierProvider.notifier);
-                                bool success = false;
-                                if (isEditing) {
-                                  success = await notifier.updateUser(
-                                    userToEdit.id,
-                                    AdminUserUpdateRequest(
-                                      name: nameController.text,
-                                      role: selectedRole,
-                                      isActive: isActive,
-                                      password: passwordController.text.isNotEmpty
-                                          ? passwordController.text
-                                          : null,
-                                    ),
-                                  );
-                                } else {
-                                  success = await notifier.createUser(
-                                    AdminUserCreateRequest(
-                                      name: nameController.text,
-                                      email: emailController.text,
-                                      password: passwordController.text,
-                                      role: selectedRole,
-                                    ),
-                                  );
-                                }
-                                if (success && dialogContext.mounted) {
-                                  Navigator.of(dialogContext).pop();
-                                }
-                              }
-                            },
-                    );
+      builder: (_) => _AdminUserFormDialog(userToEdit: userToEdit),
+    );
+  }
+}
+
+class _AdminUserFormDialog extends ConsumerStatefulWidget {
+  final AdminManagedUser? userToEdit;
+
+  const _AdminUserFormDialog({this.userToEdit});
+
+  @override
+  ConsumerState<_AdminUserFormDialog> createState() =>
+      _AdminUserFormDialogState();
+}
+
+class _AdminUserFormDialogState extends ConsumerState<_AdminUserFormDialog> {
+  final _formKey = GlobalKey<FormState>();
+  late final TextEditingController _nameController;
+  late final TextEditingController _emailController;
+  late final TextEditingController _passwordController;
+  late AdminRole _selectedRole;
+  late bool _isActive;
+
+  bool get _isEditing => widget.userToEdit != null;
+
+  @override
+  void initState() {
+    super.initState();
+    _nameController = TextEditingController(text: widget.userToEdit?.name ?? '');
+    _emailController =
+        TextEditingController(text: widget.userToEdit?.email ?? '');
+    _passwordController = TextEditingController();
+    _selectedRole = widget.userToEdit?.role ?? AdminRole.editor;
+    _isActive = widget.userToEdit?.isActive ?? true;
+  }
+
+  @override
+  void dispose() {
+    _nameController.dispose();
+    _emailController.dispose();
+    _passwordController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    if (!(_formKey.currentState?.validate() ?? false)) {
+      return;
+    }
+
+    final notifier = ref.read(adminUsersNotifierProvider.notifier);
+    final trimmedName = _nameController.text.trim();
+    final trimmedEmail = _emailController.text.trim();
+    final password = _passwordController.text;
+
+    final bool success;
+    if (_isEditing) {
+      success = await notifier.updateUser(
+        widget.userToEdit!.id,
+        AdminUserUpdateRequest(
+          name: trimmedName,
+          role: _selectedRole,
+          isActive: _isActive,
+          password: password.isNotEmpty ? password : null,
+        ),
+      );
+    } else {
+      success = await notifier.createUser(
+        AdminUserCreateRequest(
+          name: trimmedName,
+          email: trimmedEmail,
+          password: password,
+          role: _selectedRole,
+        ),
+      );
+    }
+
+    if (success && mounted) {
+      Navigator.of(context).pop();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final currentUser = ref.watch(authNotifierProvider).user;
+    final isSubmitting = ref.watch(adminUsersNotifierProvider).isSubmitting;
+    final isSelf = _isEditing &&
+        currentUser != null &&
+        widget.userToEdit!.id == currentUser.id;
+
+    return AlertDialog(
+      title: Text(
+        _isEditing ? 'Editar Usuário' : 'Novo Usuário Administrativo',
+      ),
+      content: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 400),
+        child: Form(
+          key: _formKey,
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                DsTextField(
+                  controller: _nameController,
+                  label: 'Nome Completo',
+                  validator: (v) {
+                    final trimmed = v?.trim() ?? '';
+                    if (trimmed.isEmpty) return 'Informe o nome';
+                    if (trimmed.length < 2 || trimmed.length > 120) {
+                      return 'O nome deve ter entre 2 e 120 caracteres';
+                    }
+                    return null;
                   },
                 ),
+                const SizedBox(height: AppSpacing.md),
+                DsTextField(
+                  controller: _emailController,
+                  label: 'E-mail',
+                  enabled: !_isEditing,
+                  validator: (v) {
+                    final trimmed = v?.trim() ?? '';
+                    if (trimmed.isEmpty) return 'Informe o e-mail';
+                    if (!trimmed.contains('@')) return 'E-mail inválido';
+                    return null;
+                  },
+                ),
+                const SizedBox(height: AppSpacing.md),
+                DsTextField(
+                  controller: _passwordController,
+                  label: _isEditing
+                      ? 'Nova Senha (opcional)'
+                      : 'Senha (mín. 8 caracteres)',
+                  obscureText: true,
+                  validator: (v) {
+                    final value = v ?? '';
+                    if (!_isEditing) {
+                      if (value.trim().isEmpty || value.length < 8) {
+                        return 'A senha deve ter pelo menos 8 caracteres válidos';
+                      }
+                    } else if (value.isNotEmpty) {
+                      if (value.trim().isEmpty || value.length < 8) {
+                        return 'A senha deve ter pelo menos 8 caracteres válidos';
+                      }
+                    }
+                    return null;
+                  },
+                ),
+                const SizedBox(height: AppSpacing.md),
+                DropdownButtonFormField<AdminRole>(
+                  initialValue: _selectedRole,
+                  isExpanded: true,
+                  decoration: const InputDecoration(
+                    labelText: 'Papel Administrativo',
+                    border: OutlineInputBorder(),
+                  ),
+                  items: const [
+                    DropdownMenuItem(
+                      value: AdminRole.editor,
+                      child: Text('Editor'),
+                    ),
+                    DropdownMenuItem(
+                      value: AdminRole.coordenador,
+                      child: Text('Coordenador'),
+                    ),
+                  ],
+                  onChanged: isSelf
+                      ? null
+                      : (val) {
+                          if (val != null) {
+                            setState(() => _selectedRole = val);
+                          }
+                        },
+                ),
+                if (_isEditing) ...[
+                  const SizedBox(height: AppSpacing.md),
+                  SwitchListTile(
+                    title: const Text('Usuário ativo'),
+                    value: _isActive,
+                    onChanged: isSelf
+                        ? null
+                        : (val) {
+                            setState(() => _isActive = val);
+                          },
+                  ),
+                ],
+                if (isSelf) ...[
+                  const SizedBox(height: AppSpacing.xs),
+                  Text(
+                    'Não é possível alterar o próprio papel ou desativar a própria conta.',
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ],
               ],
-            );
-          },
-        );
-      },
+            ),
+          ),
+        ),
+      ),
+      actions: [
+        DsButton(
+          label: 'Cancelar',
+          variant: DsButtonVariant.text,
+          onPressed: isSubmitting ? null : () => Navigator.of(context).pop(),
+        ),
+        DsButton(
+          label: isSubmitting ? 'Salvando...' : 'Salvar',
+          isLoading: isSubmitting,
+          onPressed: isSubmitting ? null : _submit,
+        ),
+      ],
     );
   }
 }

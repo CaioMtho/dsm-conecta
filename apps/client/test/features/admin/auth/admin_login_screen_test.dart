@@ -194,6 +194,11 @@ void main() {
       );
       await tester.pumpAndSettle();
 
+      expect(
+        find.text('Sessão autenticada com acesso protegido em ambiente seguro.'),
+        findsOneWidget,
+      );
+
       await tester.tap(find.byKey(const Key('admin_login_submit_button')));
       await tester.pumpAndSettle();
       expect(find.text('Informe um e-mail válido.'), findsOneWidget);

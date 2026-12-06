@@ -56,17 +56,20 @@ class AdminUsersState {
 
 class AdminUsersNotifier extends StateNotifier<AdminUsersState> {
   final AdminContentRepository _repository;
+  int _requestSeq = 0;
 
   AdminUsersNotifier({required this._repository})
       : super(const AdminUsersState());
 
   Future<void> load({int offset = 0}) async {
+    final seq = ++_requestSeq;
     state = state.copyWith(isLoading: true, errorMessage: null);
     try {
       final page = await _repository.listUsers(
         limit: state.limit,
         offset: offset,
       );
+      if (!mounted || seq != _requestSeq) return;
       state = state.copyWith(
         items: page.items,
         total: page.total,
@@ -75,6 +78,7 @@ class AdminUsersNotifier extends StateNotifier<AdminUsersState> {
         isLoading: false,
       );
     } on ApiException catch (error) {
+      if (!mounted || seq != _requestSeq) return;
       state = state.copyWith(
         isLoading: false,
         errorMessage: error.message.isNotEmpty
@@ -82,6 +86,7 @@ class AdminUsersNotifier extends StateNotifier<AdminUsersState> {
             : 'Erro ao carregar usuários.',
       );
     } catch (_) {
+      if (!mounted || seq != _requestSeq) return;
       state = state.copyWith(
         isLoading: false,
         errorMessage: 'Erro inesperado ao carregar usuários.',
@@ -103,9 +108,14 @@ class AdminUsersNotifier extends StateNotifier<AdminUsersState> {
   }
 
   Future<bool> createUser(AdminUserCreateRequest request) async {
-    state = state.copyWith(isSubmitting: true, errorMessage: null, feedbackMessage: null);
+    state = state.copyWith(
+      isSubmitting: true,
+      errorMessage: null,
+      feedbackMessage: null,
+    );
     try {
       await _repository.createUser(request);
+      if (!mounted) return false;
       state = state.copyWith(
         isSubmitting: false,
         feedbackMessage: 'Usuário criado com sucesso!',
@@ -113,6 +123,7 @@ class AdminUsersNotifier extends StateNotifier<AdminUsersState> {
       await load(offset: state.offset);
       return true;
     } on ApiException catch (error) {
+      if (!mounted) return false;
       state = state.copyWith(
         isSubmitting: false,
         errorMessage: error.message.isNotEmpty
@@ -121,6 +132,7 @@ class AdminUsersNotifier extends StateNotifier<AdminUsersState> {
       );
       return false;
     } catch (_) {
+      if (!mounted) return false;
       state = state.copyWith(
         isSubmitting: false,
         errorMessage: 'Erro inesperado ao criar usuário.',
@@ -130,9 +142,14 @@ class AdminUsersNotifier extends StateNotifier<AdminUsersState> {
   }
 
   Future<bool> updateUser(String id, AdminUserUpdateRequest request) async {
-    state = state.copyWith(isSubmitting: true, errorMessage: null, feedbackMessage: null);
+    state = state.copyWith(
+      isSubmitting: true,
+      errorMessage: null,
+      feedbackMessage: null,
+    );
     try {
       await _repository.updateUser(id, request);
+      if (!mounted) return false;
       state = state.copyWith(
         isSubmitting: false,
         feedbackMessage: 'Usuário atualizado com sucesso!',
@@ -140,6 +157,7 @@ class AdminUsersNotifier extends StateNotifier<AdminUsersState> {
       await load(offset: state.offset);
       return true;
     } on ApiException catch (error) {
+      if (!mounted) return false;
       state = state.copyWith(
         isSubmitting: false,
         errorMessage: error.message.isNotEmpty
@@ -148,6 +166,7 @@ class AdminUsersNotifier extends StateNotifier<AdminUsersState> {
       );
       return false;
     } catch (_) {
+      if (!mounted) return false;
       state = state.copyWith(
         isSubmitting: false,
         errorMessage: 'Erro inesperado ao atualizar usuário.',

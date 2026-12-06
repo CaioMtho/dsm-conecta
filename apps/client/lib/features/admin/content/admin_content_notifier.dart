@@ -98,8 +98,9 @@ class AdminContentNotifier extends StateNotifier<AdminContentState> {
       );
       final pendingFuture = repository.countPendingApproval(resource);
 
-      final page = await pageFuture;
-      final pendingCount = await pendingFuture;
+      final results = await Future.wait<Object>([pageFuture, pendingFuture]);
+      final page = results[0] as AdminPage<Object>;
+      final pendingCount = results[1] as int;
       if (!mounted || seq != _requestSeq) return;
 
       state = state.copyWith(
@@ -244,7 +245,15 @@ class AdminContentNotifier extends StateNotifier<AdminContentState> {
         status,
       );
       if (!mounted) return false;
+      final shouldStepBack = state.items.length == 1 &&
+          state.offset > 0 &&
+          state.statusFilter != null &&
+          state.statusFilter != status;
+      final adjustedOffset = shouldStepBack
+          ? (state.offset - state.limit).clamp(0, state.offset)
+          : state.offset;
       state = state.copyWith(
+        offset: adjustedOffset,
         isSubmitting: false,
         feedbackMessage: 'Status atualizado para ${status.label}.',
       );

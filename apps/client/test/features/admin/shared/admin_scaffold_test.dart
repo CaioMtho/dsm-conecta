@@ -47,7 +47,6 @@ void main() {
         createdAt: DateTime.now(),
       );
 
-      // 1. Desktop (1280x900) - Coordenador should see Usuários
       await tester.pumpWidget(
         MediaQuery(
           data: const MediaQueryData(size: Size(1280, 900)),
@@ -84,7 +83,6 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.descendant(of: find.byType(NavigationRail), matching: find.text('Usuários')), findsOneWidget);
 
-      // 2. Desktop (1280x900) - Editor should NOT see Usuários in NavigationRail
       await tester.pumpWidget(
         MediaQuery(
           data: const MediaQueryData(size: Size(1280, 900)),
@@ -122,7 +120,6 @@ void main() {
       expect(find.byType(NavigationRail), findsOneWidget);
       expect(find.text('Usuários'), findsNothing);
 
-      // 3. Mobile (360x800) - Coordenador should see Usuários in NavigationBar
       await tester.pumpWidget(
         MediaQuery(
           data: const MediaQueryData(size: Size(360, 800)),
@@ -159,7 +156,6 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.descendant(of: find.byType(NavigationBar), matching: find.text('Usuários')), findsOneWidget);
 
-      // 4. Mobile (360x800) - Editor should NOT see Usuários in NavigationBar
       await tester.pumpWidget(
         MediaQuery(
           data: const MediaQueryData(size: Size(360, 800)),
@@ -254,7 +250,6 @@ void main() {
 
       expect(find.text('Dashboard Body'), findsOneWidget);
 
-      // Tap Conteúdo on NavigationRail
       await tester.tap(find.text('Conteúdo'));
       await tester.pumpAndSettle();
 
@@ -263,6 +258,11 @@ void main() {
     });
 
     testWidgets('Verify no overflow at 360x800 with TextScaler.linear(2.0)', (tester) async {
+      tester.view.physicalSize = const Size(360, 800);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
       final coordinatorUser = AdminUser(
         id: '1',
         name: 'Coordenador',
@@ -273,44 +273,43 @@ void main() {
       );
 
       await tester.pumpWidget(
-        MediaQuery(
-          data: const MediaQueryData(
-            size: Size(360, 800),
-            textScaler: TextScaler.linear(2.0),
-          ),
-          child: ProviderScope(
-            key: const ValueKey('desktop-coordinator'),
-            overrides: [
-              authNotifierProvider.overrideWith((ref) {
-                return _TestAuthNotifier(
-                  AuthState.authenticated(user: coordinatorUser, token: 'token'),
-                  ref: ref,
-                  repository: _FakeAuthRepository(),
-                  tokenStorage: _FakeTokenStorage(),
-                );
-              }),
-            ],
-            child: MaterialApp.router(
-              routerConfig: GoRouter(
-                initialLocation: AppRoutes.adminDashboard,
-                routes: [
-                  GoRoute(
-                    path: AppRoutes.adminDashboard,
-                    builder: (context, state) => const AdminScaffold(
-                      currentRoute: AppRoutes.adminDashboard,
-                      title: 'Dashboard Analítico de Métricas e Acessos do Sistema',
-                      subtitle: 'Administrador • admin@dsm.com',
-                      body: SingleChildScrollView(
-                        child: Column(
-                          children: [
-                            Text('Conteúdo longo com text scale 2.0'),
-                          ],
-                        ),
+        ProviderScope(
+          overrides: [
+            authNotifierProvider.overrideWith((ref) {
+              return _TestAuthNotifier(
+                AuthState.authenticated(user: coordinatorUser, token: 'token'),
+                ref: ref,
+                repository: _FakeAuthRepository(),
+                tokenStorage: _FakeTokenStorage(),
+              );
+            }),
+          ],
+          child: MaterialApp.router(
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(context).copyWith(
+                textScaler: const TextScaler.linear(2.0),
+              ),
+              child: child!,
+            ),
+            routerConfig: GoRouter(
+              initialLocation: AppRoutes.adminDashboard,
+              routes: [
+                GoRoute(
+                  path: AppRoutes.adminDashboard,
+                  builder: (context, state) => const AdminScaffold(
+                    currentRoute: AppRoutes.adminDashboard,
+                    title: 'Dashboard Analítico de Métricas e Acessos do Sistema',
+                    subtitle: 'Administrador • admin@dsm.com',
+                    body: SingleChildScrollView(
+                      child: Column(
+                        children: [
+                          Text('Conteúdo longo com text scale 2.0'),
+                        ],
                       ),
                     ),
                   ),
-                ],
-              ),
+                ),
+              ],
             ),
           ),
         ),

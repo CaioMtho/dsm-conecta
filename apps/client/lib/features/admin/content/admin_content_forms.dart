@@ -185,7 +185,6 @@ class _AdminContentFormDialogState extends State<_AdminContentFormDialog> {
         );
         _ctrl('latitude', item?.latitude?.toString() ?? '');
         _ctrl('longitude', item?.longitude?.toString() ?? '');
-        _ctrl('radius_meters', '');
         _ctrl('qr_token', item?.qrToken ?? '');
       case AdminContentResource.faqs:
         final item = initial as AdminFaq?;
@@ -442,7 +441,7 @@ class _AdminContentFormDialogState extends State<_AdminContentFormDialog> {
       AdminContentResource.curriculum => _buildCurriculumFields(),
       AdminContentResource.projects => _buildProjectFields(),
       AdminContentResource.testimonials => _buildTestimonialFields(),
-      AdminContentResource.events => _buildEventFields(),
+      AdminContentResource.events => _buildEventFields(context),
       AdminContentResource.faqs => _buildFaqFields(),
       AdminContentResource.quizQuestions => const <Widget>[],
     };
@@ -453,10 +452,10 @@ class _AdminContentFormDialogState extends State<_AdminContentFormDialog> {
       DsTextField(
         key: const Key('course_slug_field'),
         controller: _ctrl('slug'),
-        label: 'Slug',
+        label: 'Identificador na URL',
         hintText: 'dsm-fatec',
         enabled: !_isSaving,
-        validator: _requiredValidator('Informe o slug.'),
+        validator: _requiredValidator('Informe o identificador na URL.'),
       ),
       const SizedBox(height: AppSpacing.md),
       DsTextField(
@@ -546,7 +545,7 @@ class _AdminContentFormDialogState extends State<_AdminContentFormDialog> {
         label: 'Carga horária (horas)',
         keyboardType: TextInputType.number,
         enabled: !_isSaving,
-        validator: (v) => _intRangeValidator(v, min: 1),
+        validator: (v) => _intRangeValidator(v, min: 1, max: 32767),
       ),
       const SizedBox(height: AppSpacing.md),
       DsTextField(
@@ -689,7 +688,8 @@ class _AdminContentFormDialogState extends State<_AdminContentFormDialog> {
     ];
   }
 
-  List<Widget> _buildEventFields() {
+  List<Widget> _buildEventFields(BuildContext context) {
+    final theme = Theme.of(context);
     return [
       DsTextField(
         key: const Key('event_title_field'),
@@ -736,9 +736,9 @@ class _AdminContentFormDialogState extends State<_AdminContentFormDialog> {
       DsTextField(
         key: const Key('event_starts_at_field'),
         controller: _ctrl('starts_at'),
-        label: 'Início (ISO 8601)',
-        hintText: '2026-12-10T14:00:00Z',
-        helperText: 'Ex: 2026-12-10T14:00:00Z',
+        label: 'Data e hora de início',
+        hintText: '2026-12-10 14:00',
+        helperText: 'Formato: AAAA-MM-DD HH:MM',
         enabled: !_isSaving,
         validator: (value) {
           final trimmed = value?.trim() ?? '';
@@ -755,9 +755,9 @@ class _AdminContentFormDialogState extends State<_AdminContentFormDialog> {
       DsTextField(
         key: const Key('event_ends_at_field'),
         controller: _ctrl('ends_at'),
-        label: 'Término (ISO 8601)',
-        hintText: '2026-12-10T18:00:00Z',
-        helperText: 'Ex: 2026-12-10T18:00:00Z',
+        label: 'Data e hora de término',
+        hintText: '2026-12-10 18:00',
+        helperText: 'Formato: AAAA-MM-DD HH:MM',
         enabled: !_isSaving,
         validator: (value) {
           final trimmed = value?.trim() ?? '';
@@ -788,6 +788,10 @@ class _AdminContentFormDialogState extends State<_AdminContentFormDialog> {
         enabled: !_isSaving,
         validator: (value) {
           final trimmed = value?.trim() ?? '';
+          final otherTrimmed = _ctrl('longitude').text.trim();
+          if (trimmed.isEmpty && otherTrimmed.isNotEmpty) {
+            return 'Informe latitude e longitude juntas.';
+          }
           if (trimmed.isEmpty) return null;
           final parsed = _parseDouble(trimmed);
           if (parsed == null || parsed < -90 || parsed > 90) {
@@ -809,6 +813,10 @@ class _AdminContentFormDialogState extends State<_AdminContentFormDialog> {
         enabled: !_isSaving,
         validator: (value) {
           final trimmed = value?.trim() ?? '';
+          final otherTrimmed = _ctrl('latitude').text.trim();
+          if (trimmed.isEmpty && otherTrimmed.isNotEmpty) {
+            return 'Informe latitude e longitude juntas.';
+          }
           if (trimmed.isEmpty) return null;
           final parsed = _parseDouble(trimmed);
           if (parsed == null || parsed < -180 || parsed > 180) {
@@ -817,23 +825,12 @@ class _AdminContentFormDialogState extends State<_AdminContentFormDialog> {
           return null;
         },
       ),
-      const SizedBox(height: AppSpacing.md),
-      DsTextField(
-        key: const Key('event_radius_meters_field'),
-        controller: _ctrl('radius_meters'),
-        label: 'Raio de geofence em metros (opcional)',
-        helperText: 'Raio padrão do servidor: 150 m',
-        keyboardType: TextInputType.number,
-        enabled: !_isSaving,
-        validator: (value) {
-          final trimmed = value?.trim() ?? '';
-          if (trimmed.isEmpty) return null;
-          final parsed = _parseDouble(trimmed);
-          if (parsed == null || parsed <= 0) {
-            return 'Informe um raio maior que zero.';
-          }
-          return null;
-        },
+      const SizedBox(height: AppSpacing.sm),
+      Text(
+        'Quando informadas as coordenadas, a validação de presença utiliza o raio institucional padrão de 150 m.',
+        style: theme.textTheme.bodySmall?.copyWith(
+          color: theme.colorScheme.onSurfaceVariant,
+        ),
       ),
       const SizedBox(height: AppSpacing.md),
       DsTextField(

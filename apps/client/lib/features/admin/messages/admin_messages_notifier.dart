@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/network/api/api_exceptions.dart';
 import '../content/admin_content_models.dart';
 import '../content/admin_content_repository.dart';
 
@@ -73,6 +74,7 @@ class AdminMessagesState {
 
 class AdminMessagesNotifier extends StateNotifier<AdminMessagesState> {
   final AdminContentRepository _repository;
+  int _requestSeq = 0;
 
   AdminMessagesNotifier({required this._repository})
       : super(const AdminMessagesState()) {
@@ -80,6 +82,7 @@ class AdminMessagesNotifier extends StateNotifier<AdminMessagesState> {
   }
 
   Future<void> load() async {
+    final seq = ++_requestSeq;
     state = state.copyWith(isLoading: true, errorMessage: null);
     try {
       final page = await _repository.listContactMessages(
@@ -87,6 +90,7 @@ class AdminMessagesNotifier extends StateNotifier<AdminMessagesState> {
         limit: state.limit,
         offset: state.offset,
       );
+      if (!mounted || seq != _requestSeq) return;
       state = state.copyWith(
         items: page.items,
         total: page.total,
@@ -94,10 +98,17 @@ class AdminMessagesNotifier extends StateNotifier<AdminMessagesState> {
         offset: page.offset,
         isLoading: false,
       );
-    } catch (e) {
+    } on ApiException catch (error) {
+      if (!mounted || seq != _requestSeq) return;
       state = state.copyWith(
         isLoading: false,
-        errorMessage: 'Erro ao carregar dúvidas: ${e.toString()}',
+        errorMessage: error.message,
+      );
+    } catch (_) {
+      if (!mounted || seq != _requestSeq) return;
+      state = state.copyWith(
+        isLoading: false,
+        errorMessage: 'Não foi possível carregar as dúvidas.',
       );
     }
   }
@@ -127,18 +138,39 @@ class AdminMessagesNotifier extends StateNotifier<AdminMessagesState> {
 
     try {
       await _repository.resolveContactMessage(message.id, isResolved: newIsResolved);
+      if (!mounted) return;
       final feedback = newIsResolved
           ? 'Dúvida marcada como resolvida.'
           : 'Dúvida reaberta.';
       
       final updatedUpdatingFinal = Set<String>.from(state.updatingIds)..remove(message.id);
-      state = state.copyWith(updatingIds: updatedUpdatingFinal, feedbackMessage: feedback);
+      
+      int targetOffset = state.offset;
+      if (state.filter != ContactMessageFilter.all &&
+          state.offset > 0 &&
+          state.items.length == 1) {
+        targetOffset = (state.offset - state.limit).clamp(0, 999999);
+      }
+
+      state = state.copyWith(
+        updatingIds: updatedUpdatingFinal,
+        feedbackMessage: feedback,
+        offset: targetOffset,
+      );
       await load();
-    } catch (e) {
+    } on ApiException catch (error) {
+      if (!mounted) return;
       final updatedUpdatingFinal = Set<String>.from(state.updatingIds)..remove(message.id);
       state = state.copyWith(
         updatingIds: updatedUpdatingFinal,
-        errorMessage: 'Erro ao atualizar dúvida: ${e.toString()}',
+        errorMessage: error.message,
+      );
+    } catch (_) {
+      if (!mounted) return;
+      final updatedUpdatingFinal = Set<String>.from(state.updatingIds)..remove(message.id);
+      state = state.copyWith(
+        updatingIds: updatedUpdatingFinal,
+        errorMessage: 'Não foi possível atualizar a dúvida.',
       );
     }
   }

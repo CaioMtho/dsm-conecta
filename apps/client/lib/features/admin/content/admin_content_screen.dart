@@ -365,7 +365,7 @@ class _AdminContentScreenState extends ConsumerState<AdminContentScreen> {
           if (item is AdminEvent && item.qrToken.isNotEmpty) ...[
             const SizedBox(height: AppSpacing.sm),
             Text(
-              'QR Token: ${item.qrToken}',
+              'Código QR: ${item.qrToken}',
               style: theme.textTheme.labelMedium?.copyWith(
                 color: colorScheme.primary,
               ),
@@ -586,10 +586,9 @@ class _AdminContentScreenState extends ConsumerState<AdminContentScreen> {
   }
 
   String _formatApprovalMetadata(AdminAuditFields audit) {
-    final approver = audit.approvedBy ?? 'coordenação';
     final approvedAt = audit.approvedAt;
     if (approvedAt == null) {
-      return 'Aprovado por $approver';
+      return 'Aprovado pela coordenação';
     }
     final local = approvedAt.toLocal();
     final dd = local.day.toString().padLeft(2, '0');
@@ -597,7 +596,7 @@ class _AdminContentScreenState extends ConsumerState<AdminContentScreen> {
     final yyyy = local.year.toString();
     final hh = local.hour.toString().padLeft(2, '0');
     final min = local.minute.toString().padLeft(2, '0');
-    return 'Aprovado por $approver em $dd/$mm/$yyyy $hh:$min';
+    return 'Aprovado pela coordenação em $dd/$mm/$yyyy $hh:$min';
   }
 }
 

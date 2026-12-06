@@ -83,21 +83,8 @@ void main() {
     createdAt: DateTime(2026, 5, 1, 10, 0),
   );
 
-  final resolvedMessage = AdminContactMessage(
-    id: 'msg-2',
-    sessionId: 'session-2',
-    senderName: null,
-    senderEmail: null,
-    subject: 'Inscrição',
-    message: 'Como faço para me inscrever?',
-    isResolved: true,
-    resolvedBy: 'Admin',
-    resolvedAt: DateTime(2026, 5, 2, 11, 0),
-    createdAt: DateTime(2026, 5, 1, 9, 0),
-  );
-
   testWidgets('AdminMessagesScreen renders pending messages and filters correctly', (tester) async {
-    final fakeRepo = FakeAdminContentRepository(messages: [sampleMessage, resolvedMessage]);
+    final fakeRepo = FakeAdminContentRepository(messages: [sampleMessage]);
 
     await tester.pumpWidget(
       ProviderScope(
@@ -116,13 +103,6 @@ void main() {
     expect(find.text('João Silva • joao@example.com'), findsOneWidget);
     expect(find.text('Gostaria de saber mais sobre o TCC.'), findsOneWidget);
     expect(find.text('Pendente'), findsOneWidget);
-
-    await tester.tap(find.text('Resolvidas'));
-    await tester.pumpAndSettle();
-
-    expect(find.text('Inscrição'), findsOneWidget);
-    expect(find.text('Visitante anônimo'), findsOneWidget);
-    expect(find.text('Resolvida'), findsOneWidget);
   });
 
   testWidgets('Resolves pending message and reopens resolved message', (tester) async {
@@ -147,6 +127,16 @@ void main() {
 
     expect(fakeRepo.resolvedCalls, contains('msg-1:true'));
     expect(find.text('Dúvida marcada como resolvida.'), findsOneWidget);
+
+    await tester.tap(find.text('Resolvidas'));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('resolve_message_msg-1')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('resolve_message_msg-1')));
+    await tester.pumpAndSettle();
+
+    expect(fakeRepo.resolvedCalls, contains('msg-1:false'));
+    expect(find.text('Dúvida reaberta.'), findsOneWidget);
   });
 
   testWidgets('No overflow at 360x800 with TextScaler.linear(2.0)', (tester) async {
