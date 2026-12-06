@@ -4,6 +4,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../features/design_system_gallery/design_system_gallery_screen.dart';
+import '../../features/public_content/presentation/contact_faq_screen.dart';
+import '../../features/public_content/presentation/course_home_screen.dart';
+import '../../features/public_content/presentation/curriculum_screen.dart';
+import '../../features/public_content/presentation/event_detail_screen.dart';
+import '../../features/public_content/presentation/events_screen.dart';
+import '../../features/public_content/presentation/project_detail_screen.dart';
+import '../../features/public_content/presentation/projects_screen.dart';
+import '../../features/public_content/presentation/testimonials_screen.dart';
 import '../../features/settings/settings_screen.dart';
 import '../design_system/design_system.dart';
 import 'app_routes.dart';
@@ -46,11 +54,7 @@ GoRouter createAppRouter({
           context,
           state,
           title: 'DSM Conecta',
-          child: const _RouteSectionPlaceholder(
-            title: 'DSM Conecta - Cliente Flutter',
-            subtitle:
-                'Curso de Desenvolvimento de Software Multiplataforma • FATEC Zona Sul',
-          ),
+          child: const CourseHomeScreen(),
         ),
       ),
       GoRoute(
@@ -60,10 +64,7 @@ GoRouter createAppRouter({
           context,
           state,
           title: 'Matriz Curricular',
-          child: const _RouteSectionPlaceholder(
-            title: 'Matriz Curricular',
-            subtitle: 'Disciplinas do curso DSM (6 semestres).',
-          ),
+          child: const CurriculumScreen(),
         ),
       ),
       GoRoute(
@@ -73,10 +74,7 @@ GoRouter createAppRouter({
           context,
           state,
           title: 'Projetos',
-          child: const _RouteSectionPlaceholder(
-            title: 'Vitrine de Projetos',
-            subtitle: 'Projetos acadêmicos desenvolvidos pelos estudantes.',
-          ),
+          child: const ProjectsScreen(),
         ),
       ),
       GoRoute(
@@ -88,10 +86,7 @@ GoRouter createAppRouter({
             context,
             state,
             title: 'Detalhes do Projeto',
-            child: _RouteSectionPlaceholder(
-              title: 'Projeto #$id',
-              subtitle: 'Detalhes do projeto acadêmico.',
-            ),
+            child: ProjectDetailScreen(projectId: id),
           );
         },
       ),
@@ -102,10 +97,7 @@ GoRouter createAppRouter({
           context,
           state,
           title: 'Depoimentos',
-          child: const _RouteSectionPlaceholder(
-            title: 'Depoimentos',
-            subtitle: 'Relatos de estudantes e egressos do curso DSM.',
-          ),
+          child: const TestimonialsScreen(),
         ),
       ),
       GoRoute(
@@ -115,10 +107,7 @@ GoRouter createAppRouter({
           context,
           state,
           title: 'Eventos',
-          child: const _RouteSectionPlaceholder(
-            title: 'Agenda de Eventos',
-            subtitle: 'Feiras, palestras e vestibular da FATEC Zona Sul.',
-          ),
+          child: const EventsScreen(),
         ),
       ),
       GoRoute(
@@ -130,10 +119,7 @@ GoRouter createAppRouter({
             context,
             state,
             title: 'Detalhes do Evento',
-            child: _RouteSectionPlaceholder(
-              title: 'Evento #$id',
-              subtitle: 'Informações e check-in do evento.',
-            ),
+            child: EventDetailScreen(eventId: id),
           );
         },
       ),
@@ -144,10 +130,7 @@ GoRouter createAppRouter({
           context,
           state,
           title: 'Dúvidas e FAQ',
-          child: const _RouteSectionPlaceholder(
-            title: 'Dúvidas e Contato',
-            subtitle: 'Perguntas frequentes e canal direto com a coordenação.',
-          ),
+          child: const ContactFaqScreen(),
         ),
       ),
       GoRoute(
