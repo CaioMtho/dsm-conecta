@@ -151,7 +151,7 @@ class _DsButtonState extends State<DsButton> {
       ),
       padding: WidgetStatePropertyAll(_padding),
       mouseCursor: cursor,
-      shape: WidgetStatePropertyAll(
+      shape: const WidgetStatePropertyAll(
         RoundedRectangleBorder(borderRadius: AppRadius.borderMd),
       ),
       tapTargetSize: MaterialTapTargetSize.padded,

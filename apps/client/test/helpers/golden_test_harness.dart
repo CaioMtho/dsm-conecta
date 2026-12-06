@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:client/core/design_system/design_system.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -19,14 +20,9 @@ ThemeData buildGoldenTheme(
   Brightness brightness, {
   TargetPlatform platform = TargetPlatform.android,
 }) {
-  return ThemeData(
-    colorScheme: ColorScheme.fromSeed(
-      seedColor: Colors.deepPurple,
-      brightness: brightness,
-    ),
-    useMaterial3: true,
-    platform: platform,
-  );
+  final base =
+      brightness == Brightness.dark ? AppTheme.dark() : AppTheme.light();
+  return base.copyWith(platform: platform);
 }
 
 Future<void> pumpGoldenWidget(

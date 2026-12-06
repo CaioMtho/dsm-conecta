@@ -23,7 +23,7 @@ abstract final class AppTheme {
     required AppCustomColors customColors,
   }) {
     final textTheme = AppTypography.buildTextTheme(colorScheme);
-    final buttonShape = RoundedRectangleBorder(borderRadius: AppRadius.borderMd);
+    const buttonShape = RoundedRectangleBorder(borderRadius: AppRadius.borderMd);
     final pointerCursor = WidgetStateProperty.resolveWith<MouseCursor>((states) {
       if (states.contains(WidgetState.disabled)) {
         return SystemMouseCursors.forbidden;
@@ -61,7 +61,7 @@ abstract final class AppTheme {
       ),
       filledButtonTheme: FilledButtonThemeData(
         style: ButtonStyle(
-          shape: WidgetStatePropertyAll(buttonShape),
+          shape: const WidgetStatePropertyAll(buttonShape),
           mouseCursor: pointerCursor,
           minimumSize: const WidgetStatePropertyAll(Size(64, 48)),
           padding: const WidgetStatePropertyAll(
@@ -76,7 +76,7 @@ abstract final class AppTheme {
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: ButtonStyle(
-          shape: WidgetStatePropertyAll(buttonShape),
+          shape: const WidgetStatePropertyAll(buttonShape),
           mouseCursor: pointerCursor,
           minimumSize: const WidgetStatePropertyAll(Size(64, 48)),
           padding: const WidgetStatePropertyAll(
@@ -105,7 +105,7 @@ abstract final class AppTheme {
       ),
       textButtonTheme: TextButtonThemeData(
         style: ButtonStyle(
-          shape: WidgetStatePropertyAll(buttonShape),
+          shape: const WidgetStatePropertyAll(buttonShape),
           mouseCursor: pointerCursor,
           minimumSize: const WidgetStatePropertyAll(Size(48, 48)),
           padding: const WidgetStatePropertyAll(
@@ -220,7 +220,7 @@ abstract final class AppTheme {
       dialogTheme: DialogThemeData(
         backgroundColor: colorScheme.surfaceContainerLowest,
         surfaceTintColor: Colors.transparent,
-        shape: RoundedRectangleBorder(borderRadius: AppRadius.borderLg),
+        shape: const RoundedRectangleBorder(borderRadius: AppRadius.borderLg),
         titleTextStyle: textTheme.titleLarge,
         contentTextStyle: textTheme.bodyMedium,
       ),
@@ -245,7 +245,7 @@ abstract final class AppTheme {
           color: colorScheme.onInverseSurface,
         ),
         behavior: SnackBarBehavior.floating,
-        shape: RoundedRectangleBorder(borderRadius: AppRadius.borderMd),
+        shape: const RoundedRectangleBorder(borderRadius: AppRadius.borderMd),
       ),
       dividerTheme: DividerThemeData(
         color: colorScheme.outlineVariant,
@@ -253,7 +253,7 @@ abstract final class AppTheme {
         space: AppSpacing.md,
       ),
       listTileTheme: ListTileThemeData(
-        shape: RoundedRectangleBorder(borderRadius: AppRadius.borderMd),
+        shape: const RoundedRectangleBorder(borderRadius: AppRadius.borderMd),
         iconColor: colorScheme.onSurfaceVariant,
       ),
     );

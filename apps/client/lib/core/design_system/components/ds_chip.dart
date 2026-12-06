@@ -40,7 +40,7 @@ class DsChip extends StatelessWidget {
       return BorderSide(color: colorScheme.outlineVariant);
     });
 
-    final shape = RoundedRectangleBorder(borderRadius: AppRadius.borderFull);
+    const shape = RoundedRectangleBorder(borderRadius: AppRadius.borderFull);
     final rawLabel = Text(label, softWrap: true);
     final isInteractive = onSelected != null || onPressed != null;
     final Widget labelWidget = isInteractive && semanticLabel != null
