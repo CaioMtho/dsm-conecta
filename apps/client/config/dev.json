@@ -1,4 +1,6 @@
 {
+  "API_BASE_URL": "",
+  "WS_BASE_URL": "",
   "MQTT_HOST": "",
   "MQTT_TCP_PORT": "1883",
   "MQTT_WS_PORT": "9001",
