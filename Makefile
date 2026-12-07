@@ -1,6 +1,6 @@
 FLUTTER ?= $(shell command -v fvm >/dev/null 2>&1 && echo "fvm flutter" || echo "flutter")
 
-.PHONY: install up-all up-dev up-infra seed-dev run-simulator run-client-dev run-client-web run-client-remote build-client-apk build-client-web build-client-linux test test-ingestor test-broker-auth test-integration verify-mqtt lint benchmark-load benchmark-latency load-test-scale
+.PHONY: install up-all up-dev up-infra seed-dev seed-content run-simulator run-client-dev run-client-web run-client-remote build-client-apk build-client-web build-client-linux test test-ingestor test-broker-auth test-integration verify-mqtt lint benchmark-load benchmark-latency load-test-scale
 
 install:
 	uv sync --all-packages
@@ -17,6 +17,9 @@ up-infra:
 
 seed-dev:
 	docker compose -f deployments/docker-compose.yml exec -T db sh -c 'psql -v ON_ERROR_STOP=1 -U "$${POSTGRES_USER:-dsm_user}" -d "$${POSTGRES_DB:-dsm_conecta}"' < deployments/docker/seed-dev.sql
+
+seed-content:
+	docker compose -f deployments/docker-compose.yml exec -T db sh -c 'psql -v ON_ERROR_STOP=1 -U "$${POSTGRES_USER:-dsm_user}" -d "$${POSTGRES_DB:-dsm_conecta}"' < deployments/docker/seed-content.sql
 
 run-client-dev:
 	cd apps/client && $(FLUTTER) run --dart-define-from-file=config/dev.json
