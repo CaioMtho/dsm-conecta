@@ -129,4 +129,16 @@ jobs:
             docker compose exec -T db sh -c 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' < docker/init-timescaledb.sql
             docker compose exec -T db sh -c 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' < docker/init-aggregates.sql
             docker compose exec -T db sh -c 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' < docker/init-relational.sql
-            docker compose up -d
+            PUBLISHED_COURSES="$(docker compose exec -T db sh -c 'psql -X -q -t -A -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "SELECT COUNT(*) FROM course_info WHERE status = '\''publicado'\'';"')"
+            if [ "${PUBLISHED_COURSES:-0}" = "0" ]; then
+              echo "Aplicando seed institucional inicial (seed-content.sql)..."
+              docker compose exec -T db sh -c 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' < docker/seed-content.sql
+            fi
+            docker compose up -d --wait
+            docker compose ps
+            echo "Verificando /health, /api/v1/course, /api/v1/metrics/public e Flutter Web..."
+            curl -fsS http://127.0.0.1/health && echo ""
+            curl -fsSkL http://127.0.0.1/api/v1/course | grep -q "title"
+            curl -fsSkL http://127.0.0.1/api/v1/metrics/public | grep -q "privacy_policy"
+            curl -fsSkL http://127.0.0.1/ | grep -q "DSM Conecta"
+            echo "Smoke check de produção concluído com sucesso."
