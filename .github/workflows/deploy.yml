@@ -95,7 +95,7 @@ jobs:
           host: ${{ secrets.OCI_VM_HOST }}
           username: ${{ secrets.OCI_VM_USER }}
           key: ${{ secrets.OCI_SSH_PRIVATE_KEY }}
-          source: "deployments/docker-compose.yml,deployments/docker/entrypoint-broker.sh,deployments/docker/entrypoint-nginx.sh,deployments/docker/setup-tls-duckdns.sh,deployments/docker/nginx/*.template,deployments/docker/nginx/fallback-index.html,deployments/docker/mosquitto.acl,deployments/docker/mosquitto.conf,deployments/docker/init-timescaledb.sql,deployments/docker/init-aggregates.sql,deployments/docker/init-relational.sql"
+          source: "deployments/docker-compose.yml,deployments/docker/entrypoint-broker.sh,deployments/docker/entrypoint-nginx.sh,deployments/docker/setup-tls-duckdns.sh,deployments/docker/nginx/*.template,deployments/docker/nginx/fallback-index.html,deployments/docker/mosquitto.acl,deployments/docker/mosquitto.conf,deployments/docker/init-timescaledb.sql,deployments/docker/init-aggregates.sql,deployments/docker/init-relational.sql,deployments/docker/seed-content.sql"
           target: "~/dsm-conecta"
           overwrite: true
 

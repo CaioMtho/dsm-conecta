@@ -245,11 +245,12 @@ REQUIRE_HTTPS_ADMIN=true
 ENVIRONMENT=production
 ```
 
-Reinicie a stack e aplique o seed institucional idempotente:
+Reinicie a stack e aplique o seed institucional idempotente na VM OCI (o arquivo `docker/seed-content.sql` é copiado automaticamente pelo workflow `deploy.yml`):
 
 ```bash
-docker compose -f deployments/docker-compose.yml up -d
-make seed-content
+cd ~/dsm-conecta/deployments
+docker compose up -d
+docker compose exec -T db sh -c 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' < docker/seed-content.sql
 ```
 
 ---

@@ -107,6 +107,13 @@ def test_seed_content_makefile_and_sql_contract():
         "seed-content.sql deve conter catálogo institucional completo com UUIDs determinísticos"
     )
 
+    deploy_workflow = (REPO_ROOT / ".github" / "workflows" / "deploy.yml").read_text(
+        encoding="utf-8"
+    )
+    assert "deployments/docker/seed-content.sql" in deploy_workflow, (
+        "deploy.yml deve copiar deployments/docker/seed-content.sql para a VM OCI"
+    )
+
 
 def test_seed_content_quiz_weights_are_balanced():
     sql = _sql_without_comments(SEED_CONTENT_SQL)
