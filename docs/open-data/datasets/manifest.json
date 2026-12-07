@@ -1,0 +1,89 @@
+{
+  "generated_at": "2026-12-07T01:57:25.289388+00:00",
+  "source_endpoint": "http://localhost/api/v1/metrics/public/export",
+  "license": "CC BY 4.0",
+  "data_dictionary": "../data-dictionary.md",
+  "compliance": {
+    "RNF03_open_non_proprietary_formats": true,
+    "RN08_min_group_size": 10,
+    "RNF16_zero_pii_or_session_ids": true
+  },
+  "files": [
+    {
+      "filename": "dsm-conecta-dados-abertos-day.csv",
+      "format": "csv",
+      "granularity": "day",
+      "sha256": "3a998abd9204a9262a63352d029648724a9848bfc20e03db64d91ca5e8db222b",
+      "size_bytes": 1140,
+      "row_count": 15,
+      "min_event_count": 594,
+      "total_events": 9702,
+      "categories": [
+        "interacao_tela"
+      ],
+      "sources": [
+        "app_desktop",
+        "app_mobile",
+        "app_web"
+      ]
+    },
+    {
+      "filename": "dsm-conecta-dados-abertos-day.json",
+      "format": "json",
+      "granularity": "day",
+      "sha256": "557c1a60809210ae5b5a5a70353cf0b1af7698336cf63ea17b5ac77427d892c1",
+      "size_bytes": 4626,
+      "row_count": 15,
+      "min_event_count": 594,
+      "total_events": 9702,
+      "categories": [
+        "interacao_tela"
+      ],
+      "sources": [
+        "app_desktop",
+        "app_mobile",
+        "app_web"
+      ],
+      "from": "2026-11-07T01:57:25.272871Z",
+      "to": "2026-12-07T01:57:25.272871Z"
+    },
+    {
+      "filename": "dsm-conecta-dados-abertos-hour.csv",
+      "format": "csv",
+      "granularity": "hour",
+      "sha256": "bbc831d7ef7f3c20298acf6569a5f7551fe57f6857770cca68c6eba040b5a0ea",
+      "size_bytes": 1140,
+      "row_count": 15,
+      "min_event_count": 594,
+      "total_events": 9702,
+      "categories": [
+        "interacao_tela"
+      ],
+      "sources": [
+        "app_desktop",
+        "app_mobile",
+        "app_web"
+      ]
+    },
+    {
+      "filename": "dsm-conecta-dados-abertos-hour.json",
+      "format": "json",
+      "granularity": "hour",
+      "sha256": "d89b8338a021ef08e7d583e9dd96548ca47dfdda2c9584193feb75ba0d3baa3c",
+      "size_bytes": 4627,
+      "row_count": 15,
+      "min_event_count": 594,
+      "total_events": 9702,
+      "categories": [
+        "interacao_tela"
+      ],
+      "sources": [
+        "app_desktop",
+        "app_mobile",
+        "app_web"
+      ],
+      "from": "2026-12-06T01:57:25.284712Z",
+      "to": "2026-12-07T01:57:25.284712Z"
+    }
+  ]
+}

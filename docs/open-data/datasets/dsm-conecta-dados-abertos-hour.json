@@ -1,0 +1,177 @@
+{
+  "granularity": "hour",
+  "from": "2026-12-06T01:57:25.284712Z",
+  "to": "2026-12-07T01:57:25.284712Z",
+  "public_only": true,
+  "privacy_policy": {
+    "min_group_size": 10,
+    "anonymized": true
+  },
+  "items": [
+    {
+      "bucket": "2026-12-06T23:00:00Z",
+      "category": "interacao_tela",
+      "source": "app_desktop",
+      "screen_name": "agenda",
+      "event_ref_id": "",
+      "quiz_profile": "",
+      "event_count": 660,
+      "visitor_count_sum": 0,
+      "avg_duration_seconds": null
+    },
+    {
+      "bucket": "2026-12-06T23:00:00Z",
+      "category": "interacao_tela",
+      "source": "app_desktop",
+      "screen_name": "home",
+      "event_ref_id": "",
+      "quiz_profile": "",
+      "event_count": 594,
+      "visitor_count_sum": 0,
+      "avg_duration_seconds": null
+    },
+    {
+      "bucket": "2026-12-06T23:00:00Z",
+      "category": "interacao_tela",
+      "source": "app_desktop",
+      "screen_name": "mapa_estandes",
+      "event_ref_id": "",
+      "quiz_profile": "",
+      "event_count": 660,
+      "visitor_count_sum": 0,
+      "avg_duration_seconds": null
+    },
+    {
+      "bucket": "2026-12-06T23:00:00Z",
+      "category": "interacao_tela",
+      "source": "app_desktop",
+      "screen_name": "projetos",
+      "event_ref_id": "",
+      "quiz_profile": "",
+      "event_count": 660,
+      "visitor_count_sum": 0,
+      "avg_duration_seconds": null
+    },
+    {
+      "bucket": "2026-12-06T23:00:00Z",
+      "category": "interacao_tela",
+      "source": "app_desktop",
+      "screen_name": "sobre",
+      "event_ref_id": "",
+      "quiz_profile": "",
+      "event_count": 660,
+      "visitor_count_sum": 0,
+      "avg_duration_seconds": null
+    },
+    {
+      "bucket": "2026-12-06T23:00:00Z",
+      "category": "interacao_tela",
+      "source": "app_mobile",
+      "screen_name": "agenda",
+      "event_ref_id": "",
+      "quiz_profile": "",
+      "event_count": 660,
+      "visitor_count_sum": 0,
+      "avg_duration_seconds": null
+    },
+    {
+      "bucket": "2026-12-06T23:00:00Z",
+      "category": "interacao_tela",
+      "source": "app_mobile",
+      "screen_name": "home",
+      "event_ref_id": "",
+      "quiz_profile": "",
+      "event_count": 594,
+      "visitor_count_sum": 0,
+      "avg_duration_seconds": null
+    },
+    {
+      "bucket": "2026-12-06T23:00:00Z",
+      "category": "interacao_tela",
+      "source": "app_mobile",
+      "screen_name": "mapa_estandes",
+      "event_ref_id": "",
+      "quiz_profile": "",
+      "event_count": 660,
+      "visitor_count_sum": 0,
+      "avg_duration_seconds": null
+    },
+    {
+      "bucket": "2026-12-06T23:00:00Z",
+      "category": "interacao_tela",
+      "source": "app_mobile",
+      "screen_name": "projetos",
+      "event_ref_id": "",
+      "quiz_profile": "",
+      "event_count": 660,
+      "visitor_count_sum": 0,
+      "avg_duration_seconds": null
+    },
+    {
+      "bucket": "2026-12-06T23:00:00Z",
+      "category": "interacao_tela",
+      "source": "app_mobile",
+      "screen_name": "sobre",
+      "event_ref_id": "",
+      "quiz_profile": "",
+      "event_count": 660,
+      "visitor_count_sum": 0,
+      "avg_duration_seconds": null
+    },
+    {
+      "bucket": "2026-12-06T23:00:00Z",
+      "category": "interacao_tela",
+      "source": "app_web",
+      "screen_name": "agenda",
+      "event_ref_id": "",
+      "quiz_profile": "",
+      "event_count": 660,
+      "visitor_count_sum": 0,
+      "avg_duration_seconds": null
+    },
+    {
+      "bucket": "2026-12-06T23:00:00Z",
+      "category": "interacao_tela",
+      "source": "app_web",
+      "screen_name": "home",
+      "event_ref_id": "",
+      "quiz_profile": "",
+      "event_count": 594,
+      "visitor_count_sum": 0,
+      "avg_duration_seconds": null
+    },
+    {
+      "bucket": "2026-12-06T23:00:00Z",
+      "category": "interacao_tela",
+      "source": "app_web",
+      "screen_name": "mapa_estandes",
+      "event_ref_id": "",
+      "quiz_profile": "",
+      "event_count": 660,
+      "visitor_count_sum": 0,
+      "avg_duration_seconds": null
+    },
+    {
+      "bucket": "2026-12-06T23:00:00Z",
+      "category": "interacao_tela",
+      "source": "app_web",
+      "screen_name": "projetos",
+      "event_ref_id": "",
+      "quiz_profile": "",
+      "event_count": 660,
+      "visitor_count_sum": 0,
+      "avg_duration_seconds": null
+    },
+    {
+      "bucket": "2026-12-06T23:00:00Z",
+      "category": "interacao_tela",
+      "source": "app_web",
+      "screen_name": "sobre",
+      "event_ref_id": "",
+      "quiz_profile": "",
+      "event_count": 660,
+      "visitor_count_sum": 0,
+      "avg_duration_seconds": null
+    }
+  ]
+}

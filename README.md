@@ -63,6 +63,9 @@ O sistema é organizado em monorepo com arquitetura distribuída orientada a eve
 | **Documentação OpenAPI 3 (Swagger UI)** | [`/docs`](http://localhost/docs) (local) / `https://<dominio>/docs` (OCI) | Contratos interativos de todos os endpoints REST públicos, de interação e administrativos (`/openapi.json`). |
 | **Termo de Consentimento e Privacidade LGPD** | [docs/privacy/termo-de-consentimento.md](docs/privacy/termo-de-consentimento.md) | Política LGPD (Lei nº 13.709/2018), alinhada ao `ConsentDialog` e `SettingsScreen` (`RN01`, `RN02`, `RF12`, `RNF14–RNF16`, `RNF20`). |
 | **Dicionário de Dados Abertos** | [docs/open-data/data-dictionary.md](docs/open-data/data-dictionary.md) | Esquema CSV/JSON (CC BY 4.0), regra de anonimização `RN08` (*k*-anonimato >= 10) e endpoints públicos (`RF25`, `RNF03`, `RNF16`). |
+| **Conjunto de Dados Abertos Auditados** | [docs/open-data/datasets/README.md](docs/open-data/datasets/README.md) | Datasets CSV/JSON exportados de `/api/v1/metrics/public/export` com auditoria `RN08`/`RNF16` e checksums SHA-256 (`make export-open-data`). |
+| **Relatório de Devolutiva (Ação Social)** | [docs/social-action/relatorio-devolutiva.md](docs/social-action/relatorio-devolutiva.md) | Indicadores agregados de alcance, conformidade ética LGPD e estrutura de devolutiva às escolas parceiras. |
+| **Changelog Consolidado (v0.1.0 → v1.0.0)** | [CHANGELOG.md](CHANGELOG.md) | Histórico consolidado de entregas das Iterações 0 a 6. |
 | **Design System Institucional** | [docs/design-system.md](docs/design-system.md) | Tokens, temas claro/escuro, componentes `Ds*` e diretrizes de acessibilidade WCAG 2.1 AA (`RNF19`). |
 | **Benchmark de 1 Milhão de Registros (Iteração 3)** | [docs/benchmarks/relatorio_benchmark_iteracao3.md](docs/benchmarks/relatorio_benchmark_iteracao3.md) | Comparativo TimescaleDB Hypertable vs. tabela plana (`-39,1%` de disco; consultas `< 2s` — `RNF08`). |
 | **Benchmark de Latência HTTP/WebSocket (Iteração 4)** | [docs/reports/latency_benchmark_report.md](docs/reports/latency_benchmark_report.md) | Medição ponta a ponta MQTT → WebSocket (`p95 = 241,84 ms`) e leituras HTTP concorrentes (`p95 = 341,88 ms`). |
@@ -269,10 +272,11 @@ docker compose exec -T db sh -c 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d 
   ```bash
   make lint
   ```
-- **Benchmarks e ensaio de carga:**
+- **Benchmarks, carga e exportação de dados abertos:**
   - Carga sintética de 1M de registros (TimescaleDB vs. tabela plana): `make benchmark-load`
   - Latência ponta a ponta MQTT → WebSocket + HTTP concorrente: `make benchmark-latency`
   - Ensaio de carga distribuído (1.000 clientes MQTT, 50 msg/s QoS 1): `make load-test-scale`
+  - Exportação e auditoria automática de dados abertos (`RNF03`, `RN08 >= 10`, `RNF16`): `make export-open-data`
 
 ---
 
