@@ -214,9 +214,6 @@ def test_reload_ingestor_restarts_subprocess_on_change_and_stops_cleanly(
 
 def test_seed_dev_boundaries_makefile_and_sql_structure():
     assert SEED_DEV_SQL.exists(), "deployments/docker/seed-dev.sql deve existir"
-    assert not SEED_CONTENT_SQL.exists(), (
-        "seed-content.sql pertence à #59 e não deve ser criado aqui"
-    )
 
     makefile = MAKEFILE_PATH.read_text(encoding="utf-8")
     phony_match = re.search(r"^\.PHONY:\s*(.+)$", makefile, re.MULTILINE)

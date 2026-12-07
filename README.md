@@ -1,16 +1,85 @@
 # DSM Conecta
 
-Aplicativo multiplataforma para divulgação e captura de telemetria do curso de Desenvolvimento de Software Multiplataforma (DSM).
+Plataforma multiplataforma (Android, Web e Desktop) orientada a eventos para divulgação institucional, captura de telemetria com conformidade LGPD, análise em tempo real e publicação de dados abertos do curso de **Desenvolvimento de Software Multiplataforma (DSM)** da **FATEC Zona Sul (Dom Paulo Evaristo Arns)**.
+
+---
+
+## 🏛️ Visão Arquitetural (4 Camadas)
+
+O sistema é organizado em monorepo com arquitetura distribuída orientada a eventos (*event-driven*) dividida em **4 camadas**:
+
+```text
+┌──────────────────────────────────────────────────────────────────────────────┐
+│ 1. CAMADA DE BORDA (Clientes e Sensores)                                     │
+│  • App Flutter Multiplataforma (Android, Web, Linux/Windows Desktop)         │
+│    - Offline-first (Hive), Design System (Ds*), Acessibilidade WCAG 2.1 AA   │
+│    - Consentimento LGPD granular (RN01/RNF14), UUID v4 anônimo (RN02/RNF15)  │
+│  • Nó Sensor Simulado & Gerador de Carga (apps/simulator — Python/MQTT)      │
+└───────────────────────────────┬──────────────────────────┬───────────────────┘
+                                │ HTTPS/HTTP + WebSocket   │ MQTT TCP (1883) / WS (/mqtt)
+┌───────────────────────────────▼──────────────────────────▼───────────────────┐
+│ 2. CAMADA DE TRANSPORTE (Proxy Reverso e Mensageria)                         │
+│  • Nginx (dsm_nginx): TLS Let's Encrypt/DuckDNS, SPA Flutter Web (/),        │
+│    proxy REST (/api), WebSocket (/api/v1/ws/*) e MQTT-over-WS (/mqtt)        │
+│  • Eclipse Mosquitto 2 (dsm_broker): autenticação individual por serviço,    │
+│    ACLs estritas por tópico (dsm/prod/#), QoS 1 e Shared Subscriptions       │
+└───────────────────────────────┬──────────────────────────┬───────────────────┘
+                                │ REST/WS + MQTT Consumer  │ MQTT $share/ingestors
+┌───────────────────────────────▼──────────────────────────▼───────────────────┐
+│ 3. CAMADA DE PROCESSAMENTO (API Gateway e Ingestão Assíncrona)               │
+│  • API Gateway FastAPI (apps/gateway): JWT + RBAC (editor/coordenador RN07), │
+│    OpenAPI 3 (/docs), motor de análise em tempo real (janelas 1m–60m +       │
+│    detecção de anomalias), WebSockets admin/público e exportação CSV/JSON    │
+│  • Ingestor Assíncrono (apps/ingestor): validação Pydantic (packages/schemas)│
+│    cache LRU+TTL de deduplicação, backpressure (asyncio.Queue) e micro-batch │
+└───────────────────────────────┬──────────────────────────┬───────────────────┘
+                                │ asyncpg                  │ asyncpg (COPY/batch)
+┌───────────────────────────────▼──────────────────────────▼───────────────────┐
+│ 4. CAMADA DE PERSISTÊNCIA (Séries Temporais e Relacional)                    │
+│  • TimescaleDB / PostgreSQL 16 (dsm_db):                                     │
+│    - Hypertable telemetry_events (chunks 7d, compressão 14d, retenção 90d)   │
+│    - Continuous Aggregates telemetry_hourly e telemetry_daily (retenção 5a)  │
+│    - 12 tabelas relacionais (conteúdo, eventos, quiz, check-ins, RBAC)       │
+└──────────────────────────────────────────────────────────────────────────────┘
+```
+
+### Estrutura do Monorepo
+
+- `apps/client/` — Aplicativo Flutter (Android, Web, Linux, Windows) gerenciado via FVM.
+- `apps/gateway/` — API REST/WebSocket em FastAPI + motor de analytics em tempo real.
+- `apps/ingestor/` — Serviço Python assíncrono de ingestão MQTT (`$share/ingestors/dsm/prod/#`).
+- `apps/simulator/` — Nó sensor simulado (QoS 1 / LWT), verificador MQTT, benchmark de 1M de registros e ensaio de carga distribuído (1.000 clientes).
+- `packages/schemas/` — Contratos compartilhados de eventos Pydantic (`TelemetryEvent`).
+- `deployments/` — Docker Compose (produção e dev), scripts SQL idempotentes (`init-*.sql`, `seed-content.sql`, `seed-dev.sql`), Nginx e TLS DuckDNS/Let's Encrypt.
+- `docs/` — Documentação técnica, Design System, Termo LGPD, Dicionário de Dados Abertos, Relatórios de Benchmark/Carga e Apresentação Pública.
+- `tests/` — Testes de contrato, infraestrutura, segurança do broker, schema TimescaleDB e idempotência de seeds.
+
+---
+
+## 📚 Documentação, Contratos e Relatórios
+
+| Documento | Caminho / Link | Descrição |
+| :--- | :--- | :--- |
+| **Documentação OpenAPI 3 (Swagger UI)** | [`/docs`](http://localhost/docs) (local) / `https://<dominio>/docs` (OCI) | Contratos interativos de todos os endpoints REST públicos, de interação e administrativos (`/openapi.json`). |
+| **Termo de Consentimento e Privacidade LGPD** | [docs/privacy/termo-de-consentimento.md](docs/privacy/termo-de-consentimento.md) | Política LGPD (Lei nº 13.709/2018), alinhada ao `ConsentDialog` e `SettingsScreen` (`RN01`, `RN02`, `RF12`, `RNF14–RNF16`, `RNF20`). |
+| **Dicionário de Dados Abertos** | [docs/open-data/data-dictionary.md](docs/open-data/data-dictionary.md) | Esquema CSV/JSON (CC BY 4.0), regra de anonimização `RN08` (*k*-anonimato >= 10) e endpoints públicos (`RF25`, `RNF03`, `RNF16`). |
+| **Design System Institucional** | [docs/design-system.md](docs/design-system.md) | Tokens, temas claro/escuro, componentes `Ds*` e diretrizes de acessibilidade WCAG 2.1 AA (`RNF19`). |
+| **Benchmark de 1 Milhão de Registros (Iteração 3)** | [docs/benchmarks/relatorio_benchmark_iteracao3.md](docs/benchmarks/relatorio_benchmark_iteracao3.md) | Comparativo TimescaleDB Hypertable vs. tabela plana (`-39,1%` de disco; consultas `< 2s` — `RNF08`). |
+| **Benchmark de Latência HTTP/WebSocket (Iteração 4)** | [docs/reports/latency_benchmark_report.md](docs/reports/latency_benchmark_report.md) | Medição ponta a ponta MQTT → WebSocket (`p95 = 241,84 ms`) e leituras HTTP concorrentes (`p95 = 341,88 ms`). |
+| **Relatório de Carga e Escala — 1.000 Clientes (Iteração 6)** | [docs/reports/load_test_report.md](docs/reports/load_test_report.md) | Ensaio distribuído com `1.000` clientes MQTT, `50 msg/s` QoS 1 por `180 s`, `0%` de perda/duplicatas, HTTP `p95 = 23,31 ms`, WS `p95 = 156,49 ms` (`RNF04–RNF07`). |
+| **Roteiro de Demonstração ao Vivo** | [docs/presentation/roteiro-demonstracao.md](docs/presentation/roteiro-demonstracao.md) | Passo a passo reproduzível da demonstração multiplataforma, LGPD, tempo real, RN07 e dados abertos. |
+| **Material da Apresentação Pública** | [docs/presentation/apresentacao-final.md](docs/presentation/apresentacao-final.md) | Roteiro de slides consolidado do projeto para apresentação final. |
+| **Wiki do Projeto** | [Wiki GitHub](https://github.com/CaioMtho/dsm-conecta/wiki) | Catálogo de requisitos e relatórios das Iterações 0 a 6. |
 
 ---
 
 ## 🛠️ Pré-requisitos
 
-- [Docker](https://docs.docker.com/engine/install/) e Docker Compose
-- [uv](https://docs.astral.sh/uv/) (gerenciador de dependências e ambientes Python)
-- [FVM](https://fvm.app/) (Flutter Version Management)
+- [Docker](https://docs.docker.com/engine/install/) e Docker Compose v2
+- [uv](https://docs.astral.sh/uv/) (Python 3.12+ e workspaces)
+- [FVM](https://fvm.app/) (Flutter Version Management — versão fixada em `apps/client/.fvmrc`)
 
-Para instalar as dependências do workspace e do cliente:
+Instale todas as dependências do workspace Python e do cliente Flutter com:
 
 ```bash
 make install
@@ -18,148 +87,142 @@ make install
 
 ---
 
-## 🚀 Ambiente de Desenvolvimento e Backend
+## 🚀 Roteiro Completo de Execução Local (do Zero)
 
-O projeto disponibiliza diferentes modos de execução para paridade e produtividade no desenvolvimento local.
-
-### 1. Configuração de Variáveis de Ambiente
-
-Copie o arquivo de exemplo para inicializar as credenciais locais:
+### 1. Configurar Variáveis de Ambiente
 
 ```bash
 cp .env.example .env
 ```
 
-As variáveis controlam:
-- Banco de dados TimescaleDB (`POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD`).
-- Credenciais de autenticação no broker MQTT Mosquitto (`MQTT_*`).
+O banco TimescaleDB inicializa automaticamente na primeira subida (volume `db_data` vazio) executando em ordem os scripts idempotentes em `deployments/docker/`:
+- `01-init-timescaledb.sql` (`init-timescaledb.sql`): hypertable `telemetry_events` (chunks de 7 dias, compressão após 14 dias, retenção de 90 dias).
+- `02-init-aggregates.sql` (`init-aggregates.sql`): agregações contínuas `telemetry_hourly` e `telemetry_daily` (retenção de 5 anos).
+- `03-init-relational.sql` (`init-relational.sql`): extensão `pgcrypto`, 12 tabelas relacionais, índices e constraints.
 
-O banco de dados é inicializado automaticamente em ordem alfabética pelos scripts em `deployments/docker/`:
-- `01-init-timescaledb.sql` (`init-timescaledb.sql`): habilita a extensão TimescaleDB e cria a hypertable `telemetry_events` (chunks de 7 dias, compressão colunar após 14 dias e retenção de 90 dias).
-- `02-init-aggregates.sql` (`init-aggregates.sql`): cria as agregações contínuas `telemetry_hourly` e `telemetry_daily` com políticas de refresh automático e retenção de 5 anos.
-- `03-init-relational.sql` (`init-relational.sql`): habilita `pgcrypto` e cria as 12 tabelas relacionais (conteúdo, eventos, quiz vocacional, usuários administrativos, dúvidas e check-ins) com seus índices e constraints.
-
-O PostgreSQL só executa scripts de inicialização quando o volume `db_data` está vazio. Como os três scripts são idempotentes, eles podem ser reaplicados em ordem em um banco já existente:
+### 2. Subir a Stack em Modo Desenvolvimento (`make up-dev`)
 
 ```bash
-docker compose -f deployments/docker-compose.yml exec -T db sh -c 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' < deployments/docker/init-timescaledb.sql
-docker compose -f deployments/docker-compose.yml exec -T db sh -c 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' < deployments/docker/init-aggregates.sql
-docker compose -f deployments/docker-compose.yml exec -T db sh -c 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' < deployments/docker/init-relational.sql
+make up-dev
 ```
 
-### 2. Modos de Inicialização do Docker Compose
+O modo dev aplica `deployments/docker-compose.dev.yml` com hot-reload automático no Gateway (`uvicorn --reload`) e no Ingestor (`deployments/docker/reload-ingestor.py`).
 
-- **Modo Desenvolvimento com Hot-Reload (`make up-dev`)**:
-  Aplica a sobreposição `deployments/docker-compose.dev.yml`, montando o código fonte (`apps/gateway`, `apps/ingestor`, `packages/schemas`) via volumes no container e habilitando o `--reload` no Uvicorn (Gateway) e o watcher de reload no Ingestor (`deployments/docker/reload-ingestor.py`). Alterações salvas no código são refletidas instantaneamente sem necessidade de rebuild.
-  ```bash
-  make up-dev
-  ```
+Outros modos disponíveis:
+- `make up-infra` — sobe apenas `db`, `broker` e `nginx` (para rodar Gateway/Ingestor no host via `uv run`).
+- `make up-all` — sobe a stack completa com imagens imutáveis (paridade OCI).
+- `docker compose -f deployments/docker-compose.yml down` — encerra os containers.
 
-  Para popular o banco com massa mínima idempotente de desenvolvimento e revisão de UI (`deployments/docker/seed-dev.sql`):
-  ```bash
-  make seed-dev
-  ```
-  Usuários administrativos criados para ambiente local de desenvolvimento:
-  - Coordenador: `coordenacao@fatec.sp.gov.br` / `Admin@DSM2026`
-  - Editor: `editor.dev@fatec.sp.gov.br` / `Editor@DSM2026`
+### 3. Popular o Banco com Conteúdo Institucional (`make seed-content`)
 
-- **Modo Infraestrutura Isolada (`make up-infra`)**:
-  Inicia unicamente os serviços base (`db`, `broker`, `nginx`) sem disparar o build das aplicações Python. Recomendado quando o desenvolvedor deseja executar o Gateway ou Ingestor nativamente no host com `uv run`.
-  ```bash
-  make up-infra
-  ```
-
-- **Modo Produção / Paridade OCI (`make up-all`)**:
-  Inicia a stack completa utilizando as imagens e configurações imutáveis do `deployments/docker-compose.yml`, idêntico ao deploy realizado na Oracle Cloud Infrastructure (OCI).
-  ```bash
-  make up-all
-  ```
-
-Para desligar os containers:
+Para popular de forma idempotente os dados institucionais oficiais publicados do curso DSM FATEC Zona Sul (informações do curso, matriz curricular dos 6 semestres, projetos, depoimentos, agenda de eventos, FAQs e questionário vocacional balanceado):
 
 ```bash
-docker compose -f deployments/docker-compose.yml down
+make seed-content
 ```
 
----
+> **Dica para desenvolvimento / revisão de workflow editorial (`RN07`):** caso queira também massa extra com itens em `rascunho`, `pendente_aprovacao`, mensagens de contato e eventos de telemetria de exemplo, execute `make seed-dev`.
 
-## 📱 Execução do Aplicativo Flutter (`apps/client`)
+Credenciais administrativas iniciais no ambiente local:
+- **Coordenador:** `coordenacao@fatec.sp.gov.br` / `Admin@DSM2026`
+- **Editor (após `make seed-dev`):** `editor.dev@fatec.sp.gov.br` / `Editor@DSM2026`
+
+Verificação rápida da API e documentação OpenAPI local:
+- Saúde: `curl -fsS http://localhost/health`
+- Conteúdo do curso: `curl -fsS http://localhost/api/v1/course`
+- Swagger UI: `http://localhost/docs`
+
+### 4. Executar o Aplicativo Flutter (`apps/client`)
 
 > [!IMPORTANT]
-> Todos os comandos Flutter devem ser executados através do `fvm` (ex.: `fvm flutter run`, `fvm flutter test`).
+> Todos os comandos Flutter devem ser executados via `fvm` (`fvm flutter ...`) ou pelos alvos do `Makefile`.
 
-O cliente Flutter oferece configurações pré-definidas para alternar entre ambientes via `--dart-define-from-file`.
+- **Execução local padrão (dispositivo/emulador ou desktop):**
+  ```bash
+  make run-client-dev
+  ```
+- **Execução no Chrome com porta determinística (`8080`, alinhada ao CORS dev):**
+  ```bash
+  make run-client-web
+  ```
+- **Execução apontando para a VM na OCI (`apps/client/config/remote.json`):**
+  ```bash
+  make run-client-remote
+  ```
 
-### 1. Apontamento Local (Docker / Emulador)
+Em modo dev (`apps/client/config/dev.json`), o host é resolvido automaticamente (`10.0.2.2` no emulador Android e `localhost` no Web/Desktop).
 
-Para executar o app apontando para a infraestrutura local:
+### 5. Executar o Nó Sensor Simulado e Verificar MQTT
 
 ```bash
-make run-client-dev
+make run-simulator
 ```
 
-Para executar especificamente no Chrome com porta determinística (`--web-port=8080`, alinhada ao CORS dev do Gateway):
+Para validar o fluxo completo de publicação, ACLs e ingestão MQTT:
 
 ```bash
-make run-client-web
+make verify-mqtt
 ```
-
-Este comando utiliza o arquivo de configuração `apps/client/config/dev.json`. O app resolve o host de desenvolvimento automaticamente:
-- **Emulador Android**: conecta em `10.0.2.2`.
-- **Desktop (Linux/macOS/Windows) e Web**: conecta em `localhost`.
-- **Credenciais**: `app_user` / `app_pass_dev`.
-
-### 2. Apontamento Remoto (VM na OCI)
-
-Para executar o app apontando para o servidor de produção/homologação na Oracle Cloud Infrastructure:
-
-1. Abra `apps/client/config/remote.json`.
-2. Substitua o valor de `MQTT_HOST` pelo endereço IP ou DNS da VM na OCI:
-   ```json
-   {
-     "MQTT_HOST": "<IP_OU_HOST_DA_VM_OCI>",
-     "MQTT_TCP_PORT": "1883",
-     "MQTT_WS_PORT": "80",
-     "MQTT_WS_PATH": "/mqtt",
-     "MQTT_USERNAME": "app_user",
-     "MQTT_PASSWORD": "app_pass_dev",
-     "MQTT_CLIENT_PREFIX": "client_app_remote_"
-   }
-   ```
-3. Execute:
-   ```bash
-   make run-client-remote
-   ```
-
-No Flutter Web, a conexão utiliza a rota WebSocket `/mqtt` na porta HTTP 80 por meio do proxy reverso Nginx, mantendo total paridade com as regras de exposição de produção.
 
 ---
 
-## 🔒 Operação em Produção (OCI) com HTTPS/TLS (DuckDNS + Let's Encrypt)
+## 📦 Geração e Instalação dos Artefatos Multiplataforma (Android, Web e Desktop)
 
-Em desenvolvimento local, o Nginx sobe em modo HTTP (`TLS_ENABLED=false`) sem exigir certificado. Na VM da Oracle Cloud Infrastructure (OCI), o tráfego administrativo e WebSocket (`RNF12`) deve operar com TLS válido via DuckDNS + Let's Encrypt:
+O repositório disponibiliza builds locais via `Makefile` e empacotamento automatizado na pipeline [`.github/workflows/build-client.yml`](.github/workflows/build-client.yml) (executada em push na `main`, tags `v*` ou sob demanda via *workflow_dispatch*).
 
-### 1. Liberar Porta `443` na Security List da OCI
+### 1. Android (APK Release)
 
-1. Acesse o Console da OCI: **Networking > Virtual Cloud Networks > `<sua-vcn>` > Security Lists > Default Security List**.
-2. Em **Ingress Rules**, adicione uma regra liberando tráfego TCP na porta `443` (origem `0.0.0.0/0`, protocolo `TCP`, Destination Port Range `443`).
-3. Garanta também no firewall do SO da VM (ex.: `iptables` / `ufw`) que a porta `443/tcp` esteja aberta junto à porta `80/tcp`.
+- **Gerar localmente:**
+  ```bash
+  make build-client-apk
+  ```
+  Saída: `apps/client/build/app/outputs/flutter-apk/app-release.apk`.
+- **Instalar em dispositivo/emulador Android:**
+  ```bash
+  adb install -r apps/client/build/app/outputs/flutter-apk/app-release.apk
+  ```
+- **CI Artifact:** `dsm-conecta-android-apk` no GitHub Actions.
 
-### 2. Configurar Variáveis no `.env` da VM
+### 2. Web (Bundle SPA servido pelo Nginx)
 
-Em `~/dsm-conecta/deployments/.env`, configure inicialmente com `TLS_ENABLED=false` para permitir a validação ACME HTTP-01 na porta 80, e após a emissão do certificado ative o modo TLS:
+- **Gerar localmente e copiar para `deployments/docker/web/`:**
+  ```bash
+  make build-client-web
+  ```
+  Com os containers ativos (`make up-dev` ou `make up-all`), o aplicativo Web fica disponível diretamente em `http://localhost/` (ou `https://<subdominio>.duckdns.org/` em produção), servindo o SPA com fallback `index.html` sem conflitar com `/api`, `/docs`, `/health` e `/mqtt`.
+- **CI Artifact:** `dsm-conecta-web` no GitHub Actions (e deploy automático na OCI via `.github/workflows/deploy.yml`).
 
-```env
-TLS_ENABLED=true
-DUCKDNS_DOMAIN=<subdominio>.duckdns.org
-REQUIRE_HTTPS_ADMIN=true
-```
+### 3. Desktop (Linux e Windows)
 
-> **Importante:** Com `REQUIRE_HTTPS_ADMIN=true`, o gateway exige `ENVIRONMENT=production` (ou senha/JWT hardened) e aceita apenas requisições administrativas com `X-Forwarded-Proto: https`.
+- **Linux — gerar localmente:**
+  Requer bibliotecas GTK3 (`clang cmake ninja-build pkg-config libgtk-3-dev liblzma-dev libsecret-1-dev libjsoncpp-dev`).
+  ```bash
+  make build-client-linux
+  ```
+  Saída: `apps/client/build/linux/x64/release/bundle/`. Para executar:
+  ```bash
+  ./apps/client/build/linux/x64/release/bundle/client
+  ```
+  **CI Artifact:** `dsm-conecta-linux` (`dsm-conecta-linux.tar.gz` — extrair com `tar -xzf dsm-conecta-linux.tar.gz` e executar `./client`).
+- **Windows:**
+  Gerado pelo job `build-windows` em `.github/workflows/build-client.yml` (ou localmente no Windows com `fvm flutter build windows --release --dart-define-from-file=config/dev.json`).
+  **CI Artifact:** `dsm-conecta-windows` (extrair a pasta `Release/` e executar `client.exe`).
 
-### 3. Emitir Certificado e Agendar Renovação (`setup-tls-duckdns.sh`)
+> **Apontamento de produção:** No CI (`build-client.yml` e `deploy.yml`), quando o secret `DUCKDNS_DOMAIN` está configurado, os artefatos são compilados automaticamente com `API_BASE_URL=https://${DUCKDNS_DOMAIN}`, `MQTT_HOST=${DUCKDNS_DOMAIN}`, `MQTT_WS_PORT=443` e `MQTT_WS_SCHEME=wss`.
 
-Com os containers em execução na VM em modo HTTP (`TLS_ENABLED=false`), execute o script idempotente uma única vez:
+---
+
+## 🔒 Operação em Produção (OCI) com HTTPS/TLS e Deploy Web
+
+Em produção na Oracle Cloud Infrastructure (OCI), o workflow [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml) publica as imagens `gateway` e `ingestor` no GHCR, compila o Flutter Web, transfere o bundle para `~/dsm-conecta/deployments/docker/web` na VM, reaplica os scripts SQL idempotentes (`init-timescaledb.sql`, `init-aggregates.sql`, `init-relational.sql`) e sobe a stack.
+
+### 1. Liberar Portas na OCI (Security List e Firewall da VM)
+
+Libere o tráfego TCP de entrada nas portas `80` (ACME HTTP-01 + redirecionamento), `443` (HTTPS, Flutter Web, REST e WebSockets) e `1883` (MQTT TCP) na Security List da VCN e no firewall do sistema operacional.
+
+### 2. Emitir Certificado Let's Encrypt com DuckDNS (`setup-tls-duckdns.sh`)
+
+Com a stack em execução inicialmente com `TLS_ENABLED=false` em `~/dsm-conecta/deployments/.env`:
 
 ```bash
 cd ~/dsm-conecta/deployments
@@ -169,39 +232,49 @@ export CERTBOT_EMAIL="<seu-email@fatec.sp.gov.br>"
 sudo -E ./docker/setup-tls-duckdns.sh
 ```
 
-O script atualiza o IP no DuckDNS, emite o certificado Let's Encrypt em `/etc/letsencrypt` via container efêmero `certbot/certbot` (sem daemon em RAM) e registra no `crontab` a atualização do DuckDNS a cada 15 minutos e a renovação diária às 03h com reload do `dsm_nginx`.
+O script atualiza o DNS no DuckDNS, emite o certificado via container efêmero `certbot/certbot` em `/etc/letsencrypt` e agenda via `crontab` a renovação diária às 03h com reload do `dsm_nginx`.
 
-Após a emissão, ajuste `TLS_ENABLED=true`, `DUCKDNS_DOMAIN=<subdominio>.duckdns.org` e `REQUIRE_HTTPS_ADMIN=true` no `.env` e reinicie a stack:
+### 3. Ativar TLS e Aplicar Seed Institucional em Produção
+
+Atualize `~/dsm-conecta/deployments/.env`:
+
+```env
+TLS_ENABLED=true
+DUCKDNS_DOMAIN=<subdominio>.duckdns.org
+REQUIRE_HTTPS_ADMIN=true
+ENVIRONMENT=production
+```
+
+Reinicie a stack e aplique o seed institucional idempotente:
 
 ```bash
-docker compose up -d
+docker compose -f deployments/docker-compose.yml up -d
+make seed-content
 ```
 
 ---
 
-## 🧪 Testes e Qualidade de Código
+## 🧪 Testes, Benchmarks e Qualidade de Código
 
-### Executar Testes Unitários e de Integração
-
-```bash
-make test
-```
-
-Para atualizar snapshots de golden tests em `apps/client` quando houver mudança intencional de interface:
-
-```bash
-cd apps/client && fvm flutter test --update-goldens
-```
-
-### Executar Linters e Análise Estática
-
-```bash
-make lint
-```
+- **Suíte unitária + cobertura (>= 70% Ingestor e Gateway) + testes Flutter:**
+  ```bash
+  make test
+  ```
+- **Testes de integração (TimescaleDB, Mosquitto ACLs, seeds idempotentes e MQTT):**
+  ```bash
+  make test-integration
+  ```
+- **Linters e análise estática (`ruff` + `fvm flutter analyze`):**
+  ```bash
+  make lint
+  ```
+- **Benchmarks e ensaio de carga:**
+  - Carga sintética de 1M de registros (TimescaleDB vs. tabela plana): `make benchmark-load`
+  - Latência ponta a ponta MQTT → WebSocket + HTTP concorrente: `make benchmark-latency`
+  - Ensaio de carga distribuído (1.000 clientes MQTT, 50 msg/s QoS 1): `make load-test-scale`
 
 ---
 
 ## 🤝 Contribuição
 
-Para padrões de commits, fluxo de Test-Driven Development (TDD), regras de revisão de Pull Requests e governança do repositório, consulte o guia completo em [CONTRIBUTING.md](CONTRIBUTING.md).
-
+Para padrões de Conventional Commits, fluxo TDD (Red-Green-Refactor), revisão de Pull Requests e diretrizes do Design System, consulte [CONTRIBUTING.md](CONTRIBUTING.md) e [AGENTS.md](AGENTS.md).
